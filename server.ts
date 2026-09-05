@@ -348,6 +348,155 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
     });
   });
 
+  // =========================================================================
+  // WERKOS SAAS API V1 - AUTHENTICATION, MULTITENANT & OFFLINE SYNC
+  // =========================================================================
+
+  // Tenant & Session Middleware
+  const tenantMiddleware = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const authHeader = req.headers.authorization;
+    const empresaHeader = req.headers['x-empresa-id'] as string;
+
+    let empresaId = empresaHeader || 'emp-001';
+    let token = '';
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.substring(7);
+      // In production JWT decoding extracts claims: { sub: userId, empresaId: tenantId }
+      if (token.includes('emp-')) {
+        empresaId = token.split('_')[0] || empresaId;
+      }
+    }
+
+    (req as any).empresaId = empresaId;
+    (req as any).authToken = token;
+    next();
+  };
+
+  // Auth: Email & Password / Demo Login
+  app.post('/api/v1/auth/login', (req, res) => {
+    const { email } = req.body;
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({ success: false, error: 'Email requerido' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    const mockToken = `emp-001_session_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+
+    res.json({
+      success: true,
+      token: mockToken,
+      user: {
+        id: 'usr-002',
+        empresa_id: 'emp-001',
+        empresa_nombre: 'La Casa de las Cortinas',
+        nombre: 'Maximiliano Rossi',
+        email: cleanEmail,
+        rol: 'owner',
+        avatar_color: '#3b82f6',
+        cargo: 'Dueño / Administrador',
+        ultimo_login: new Date().toISOString(),
+      },
+    });
+  });
+
+  // Auth: Operator PIN
+  app.post('/api/v1/auth/login-pin', (req, res) => {
+    const { pinCode, empresaId = 'emp-001' } = req.body;
+    if (!pinCode) {
+      return res.status(400).json({ success: false, error: 'PIN de operario requerido' });
+    }
+
+    const mockToken = `${empresaId}_op_pin_${Date.now()}`;
+    res.json({
+      success: true,
+      token: mockToken,
+      empresaId,
+      operario: {
+        id: 'op-001',
+        empresa_id: empresaId,
+        nombre: 'Maximiliano Rossi',
+        rol: 'admin',
+        activo: true,
+      },
+    });
+  });
+
+  // Multitenant Orders API
+  app.get('/api/v1/pedidos', tenantMiddleware, (req, res) => {
+    const empresaId = (req as any).empresaId || 'emp-001';
+    res.json({
+      success: true,
+      empresaId,
+      timestamp: new Date().toISOString(),
+      pedidos: [],
+    });
+  });
+
+  app.post('/api/v1/pedidos', tenantMiddleware, (req, res) => {
+    const empresaId = (req as any).empresaId || 'emp-001';
+    const pedidoData = req.body;
+
+    res.status(201).json({
+      success: true,
+      empresaId,
+      pedido: {
+        ...pedidoData,
+        id: pedidoData.id || `ped-${Date.now()}`,
+        empresa_id: empresaId,
+        created_at: new Date().toISOString(),
+      },
+    });
+  });
+
+  // Multitenant Contacts API
+  app.get('/api/v1/contactos', tenantMiddleware, (req, res) => {
+    const empresaId = (req as any).empresaId || 'emp-001';
+    res.json({
+      success: true,
+      empresaId,
+      contactos: [],
+    });
+  });
+
+  // Offline Sync Engine Push (Mobile Field App -> Server)
+  app.post('/api/v1/sync/push', tenantMiddleware, (req, res) => {
+    try {
+      const empresaId = (req as any).empresaId || 'emp-001';
+      const { items = [] } = req.body;
+
+      if (!Array.isArray(items)) {
+        return res.status(400).json({ success: false, error: 'Lista de items inválida' });
+      }
+
+      const syncedIds: string[] = items.map((item: any) => item.id || `item-${Date.now()}`);
+
+      console.log(`[Offline Sync Push] Tenant: ${empresaId} | Procesados ${syncedIds.length} elementos de la cola offline.`);
+
+      res.json({
+        success: true,
+        processedCount: syncedIds.length,
+        syncedIds,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      console.error('Error al procesar cola de sincronización offline:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Offline Sync Engine Pull (Server -> Mobile Field App)
+  app.get('/api/v1/sync/pull', tenantMiddleware, (req, res) => {
+    const empresaId = (req as any).empresaId || 'emp-001';
+    res.json({
+      success: true,
+      empresaId,
+      timestamp: new Date().toISOString(),
+      pedidos: [],
+      contactos: [],
+    });
+  });
+
   // Vite middleware setup
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

@@ -9,6 +9,16 @@
   status = 200
 
 [[redirects]]
+  from = "/api/v1/auth/*"
+  to = "/.netlify/functions/auth"
+  status = 200
+
+[[redirects]]
+  from = "/api/v1/sync/*"
+  to = "/.netlify/functions/sync"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

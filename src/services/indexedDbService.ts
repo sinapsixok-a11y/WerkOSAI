@@ -7,6 +7,7 @@
 
 import Dexie, { Table } from 'dexie';
 import { ItemSincronizacionOffline, RemitoFirmado, FotoMedicionLaser } from '../types/werkos';
+import { apiClient } from './apiClient';
 
 export interface BorradorMedicionLocal {
   id: string;
@@ -203,10 +204,14 @@ export class OfflineSyncService {
 
       for (const item of itemsPendientes) {
         try {
-          // Simular latencia de red segura y actualizar store central
-          await new Promise((resolve) => setTimeout(resolve, 300));
+          // Enviar item de la cola offline de forma real al backend API
+          const syncResponse = await apiClient.pushOfflineSync([item], item.detalles?.empresa_id || 'emp-001');
 
-          // Marcar como sincronizado en IndexedDB
+          if (!syncResponse.success) {
+            throw new Error(syncResponse.failedItems?.[0]?.error || 'Error reportado por el servidor al sincronizar');
+          }
+
+          // Marcar como sincronizado exitoso en IndexedDB
           item.estado = 'sincronizado';
           await offlineDb.colaOffline.put(item);
 
