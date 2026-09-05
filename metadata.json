@@ -1,0 +1,6 @@
+{
+  "name": "WerkOS Cortinas & Toldos ERP",
+  "description": "Sistema ERP/CRM integral multitenant para fábricas y comercios de cortinas a medida, toldos y blanquería (La Casa de las Cortinas). Control de pedidos, relevamientos técnicos, taller, finanzas y app de instaladores en campo.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
