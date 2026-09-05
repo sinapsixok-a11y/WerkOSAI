@@ -165,6 +165,9 @@ export interface WerkosState {
 
 type Listener = () => void;
 
+class WerkosStore {
+  private state: WerkosState;
+  private listeners: Set<Listener> = new Set();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
