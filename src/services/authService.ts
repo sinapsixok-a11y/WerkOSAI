@@ -3,7 +3,19 @@ import bcrypt from 'bcryptjs';
 import { db } from '../db';
 import { UsuarioAuth } from '../types/werkos';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'werkos_saas_jwt_secret_key_2026_prod';
+// Require explicit JWT_SECRET in production mode to prevent insecure fallbacks
+const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('[SECURITY FATAL] JWT_SECRET environment variable is missing in production!');
+    }
+    return 'werkos_saas_jwt_secret_key_2026_dev_fallback';
+  }
+  return secret;
+};
+
+const JWT_SECRET = getJwtSecret();
 const JWT_EXPIRES_IN = '24h';
 
 export interface JwtAuthPayload {
@@ -43,6 +55,11 @@ class AuthService {
         return { success: false, error: 'Email requerido' };
       }
 
+      // Mandatory password check to prevent unauthenticated access bypass
+      if (!password || typeof password !== 'string' || password.trim().length === 0) {
+        return { success: false, error: 'Credenciales inválidas (Contraseña requerida)' };
+      }
+
       const cleanEmail = email.trim().toLowerCase();
       const usersRes = await db.query(
         'SELECT id, empresa_id, nombre, email, password_hash, rol, cargo, avatar_color, activo FROM usuarios WHERE email = $1',
@@ -55,33 +72,48 @@ class AuthService {
 
       const userRow = usersRes.rows[0];
 
-      // Password validation
-      if (password) {
-        const isMatch = await bcrypt.compare(password, userRow.password_hash);
-        if (!isMatch) {
-          return { success: false, error: 'Credenciales inválidas (Contraseña incorrecta)' };
-        }
+      // Explicit check for active user status
+      if (!userRow.activo) {
+        return { success: false, error: 'Acceso denegado: Usuario inactivo' };
       }
 
-      // Verify active membership
+      // Always execute bcrypt comparison against hashed password
+      const isMatch = await bcrypt.compare(password, userRow.password_hash);
+      if (!isMatch) {
+        return { success: false, error: 'Credenciales inválidas (Contraseña incorrecta)' };
+      }
+
+      // Verify active membership for tenant and resolve role from membership (single source of truth)
       const membershipRes = await db.query(
         'SELECT id, rol, estado FROM membresias WHERE usuario_id = $1 AND empresa_id = $2',
         [userRow.id, userRow.empresa_id]
       );
 
       if (membershipRes.rows.length === 0 || membershipRes.rows[0].estado !== 'active') {
-        return { success: false, error: 'Acceso denegado: membresía inactiva o sin permisos' };
+        return { success: false, error: 'Acceso denegado: Membresía inactiva o sin permisos en la empresa' };
       }
+
+      const activeRole = membershipRes.rows[0].rol || userRow.rol || 'owner';
 
       const payload: JwtAuthPayload = {
         userId: userRow.id,
         empresaId: userRow.empresa_id,
-        rol: userRow.rol || 'owner',
+        rol: activeRole,
         email: userRow.email,
         nombre: userRow.nombre,
       };
 
       const token = this.signToken(payload);
+
+      // Record active session
+      const sessionId = `ses-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const tokenHash = await bcrypt.hash(token.slice(-10), 5);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+      await db.query(
+        'INSERT INTO sesiones (id, usuario_id, empresa_id, token_hash, expires_at) VALUES ($1, $2, $3, $4, $5)',
+        [sessionId, userRow.id, userRow.empresa_id, tokenHash, expiresAt]
+      );
 
       const userAuth: UsuarioAuth = {
         id: userRow.id,
@@ -89,7 +121,7 @@ class AuthService {
         empresa_nombre: 'La Casa de las Cortinas',
         nombre: userRow.nombre,
         email: userRow.email,
-        rol: userRow.rol || 'owner',
+        rol: activeRole as any,
         avatar_color: userRow.avatar_color || '#3b82f6',
         cargo: userRow.cargo || 'Administrador',
         ultimo_login: new Date().toISOString(),
@@ -113,7 +145,7 @@ class AuthService {
       }
 
       const usersRes = await db.query(
-        'SELECT id, empresa_id, nombre, pin_hash, rol, activo FROM usuarios WHERE empresa_id = $1 AND pin_hash IS NOT NULL',
+        'SELECT id, empresa_id, nombre, email, pin_hash, rol, activo FROM usuarios WHERE empresa_id = $1 AND pin_hash IS NOT NULL AND activo = TRUE',
         [targetEmpresaId]
       );
 
@@ -130,7 +162,7 @@ class AuthService {
       }
 
       if (!matchedUser) {
-        return { success: false, error: 'PIN de operario incorrecto' };
+        return { success: false, error: 'PIN de operario incorrecto o usuario inactivo' };
       }
 
       const payload: JwtAuthPayload = {

@@ -2,12 +2,18 @@ import { db } from '../db';
 import { Contacto } from '../types/werkos';
 
 class ContactService {
-  public async getContactos(empresaId: string): Promise<Contacto[]> {
+  public async getContactos(empresaId: string, sinceTime?: string): Promise<Contacto[]> {
     try {
-      const res = await db.query(
-        'SELECT id, empresa_id, nombre, apellido, telefono, email, direccion, tipo_contacto, condicion_iva, notas, creado_at, updated_at FROM contactos WHERE empresa_id = $1 ORDER BY creado_at DESC',
-        [empresaId]
-      );
+      let querySql = 'SELECT id, empresa_id, nombre, apellido, telefono, email, direccion, tipo_contacto, condicion_iva, notas, creado_at, updated_at FROM contactos WHERE empresa_id = $1';
+      const params: any[] = [empresaId];
+
+      if (sinceTime) {
+        querySql += ' AND updated_at > $2';
+        params.push(sinceTime);
+      }
+
+      querySql += ' ORDER BY creado_at DESC';
+      const res = await db.query(querySql, params);
 
       return res.rows.map((row: any) => ({
         id: row.id,

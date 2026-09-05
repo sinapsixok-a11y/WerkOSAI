@@ -233,6 +233,42 @@ class DatabaseService {
     return this.queryInMemory<T>(sqlText, params);
   }
 
+  public async withTransaction<T>(
+    callback: (client: { query: <R = any>(text: string, params?: any[]) => Promise<{ rows: R[] }> }) => Promise<T>
+  ): Promise<T> {
+    if (this.isPgAvailable && this.pool) {
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        const res = await callback({
+          query: async (text: string, params?: any[]) => {
+            const r = await client.query(text, params);
+            return { rows: r.rows };
+          },
+        });
+        await client.query('COMMIT');
+        return res;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    }
+
+    // In-memory atomic transaction fallback with snapshot rollback
+    const snapshot = JSON.stringify(this.inMemoryTables);
+    try {
+      const res = await callback({
+        query: async (text: string, params?: any[]) => this.queryInMemory(text, params || []),
+      });
+      return res;
+    } catch (err) {
+      this.inMemoryTables = JSON.parse(snapshot);
+      throw err;
+    }
+  }
+
   private queryInMemory<T>(sqlText: string, params: any[]): { rows: T[] } {
     const cleanSql = sqlText.trim().toUpperCase();
 
