@@ -405,6 +405,24 @@ class WerkosStore {
     this.notify();
   }
 
+  public upgradeSubscriptionPlan(planId: PlanTierId) {
+    const tenant = this.getCurrentTenant();
+    if (tenant) {
+      tenant.plan_tier = planId;
+      tenant.estado_suscripcion = 'active';
+      const planNormalized = (planId === 'factory' ? 'premium' : planId) as PlanType;
+      tenant.plan_type = planNormalized;
+      tenant.active_modules = planNormalized === 'starter' ? STARTER_MODULES : planNormalized === 'pro' ? PRO_MODULES : PREMIUM_MODULES;
+
+      if (this.state.empresa) {
+        this.state.empresa.plan_type = planNormalized;
+        this.state.empresa.plan_suscripcion = 'active';
+        this.state.empresa.active_modules = tenant.active_modules;
+      }
+    }
+    this.notify();
+  }
+
   public getCurrentUser(): UsuarioAuth | null {
     return this.state.currentUser;
   }

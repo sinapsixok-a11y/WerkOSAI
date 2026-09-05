@@ -60,6 +60,9 @@ import { OmnichannelLeadCaptureShowcase } from './OmnichannelLeadCaptureShowcase
 import { MultiRolePrivacyShowcase } from './MultiRolePrivacyShowcase';
 import { RoiCalculatorSection } from './RoiCalculatorSection';
 import { PricingTable } from './PricingTable';
+import { TerminosCondicionesModal } from '../legal/TerminosCondicionesModal';
+import { PoliticaPrivacidadModal } from '../legal/PoliticaPrivacidadModal';
+import { SubscriptionCheckoutModal } from '../suscripcion/SubscriptionCheckoutModal';
 
 interface LandingPageProps {
   onEnterApp: () => void;
@@ -84,6 +87,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [activeDemoStep, setActiveDemoStep] = useState<number>(1);
   const [demoPlaying, setDemoPlaying] = useState<boolean>(true);
   const [laserReading, setLaserReading] = useState<number>(2450);
+
+  // Legal & Subscription Checkout modals
+  const [showCheckoutModal, setShowCheckoutModal] = useState<boolean>(false);
+  const [checkoutPlanId, setCheckoutPlanId] = useState<PlanTierId>('pro');
+  const [showTerminosModal, setShowTerminosModal] = useState<boolean>(false);
+  const [showPrivacidadModal, setShowPrivacidadModal] = useState<boolean>(false);
+
+  const handleOpenPlanCheckout = (planId?: PlanTierId) => {
+    setCheckoutPlanId(planId || 'pro');
+    setShowCheckoutModal(true);
+  };
 
   // Auto-cycle demo steps
   React.useEffect(() => {
@@ -716,9 +730,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* ==================================================================== */}
-      {/* 7. PRICING TABLE (V1.4 TIERED PLANS: STARTER, PRO, PREMIUM) */}
+      {/* 7. PRICING TABLE (V1.8 TIERED PLANS: STARTER, PRO, PREMIUM, FACTORY) */}
       {/* ==================================================================== */}
-      <PricingTable onOpenRegister={onOpenRegister} />
+      <PricingTable onOpenRegister={handleOpenPlanCheckout} />
 
       {/* ==================================================================== */}
       {/* 8. FAQ SECTION */}
@@ -788,7 +802,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => onOpenRegister('premium')}
+                onClick={() => handleOpenPlanCheckout('premium')}
                 className="px-8 py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 shadow-lg shadow-emerald-500/25 transition-all cursor-pointer transform hover:-translate-y-0.5 font-black"
               >
                 Probar Plan Premium Gratis por 14 Días
@@ -814,22 +828,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-600 text-white font-black text-xs">
               W
             </div>
-            <span className="font-bold text-slate-800">WerkOS Platform v1.4</span>
+            <span className="font-bold text-slate-800">WerkOS Platform v1.8</span>
             <span>• © 2026 WerkOS Technologies. Todos los derechos reservados.</span>
           </div>
-          <div className="flex items-center gap-5 text-xs font-semibold text-slate-600">
+          <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600">
             <a href="#bot-vendedor" className="hover:text-emerald-600 transition-colors">Bot IA 24/7</a>
             <a href="#innovacion-campo" className="hover:text-indigo-600 transition-colors">Facturación</a>
             <a href="#cerebro-logistico" className="hover:text-indigo-600 transition-colors">Flotas & GPS</a>
             <a href="#experiencia-cliente" className="hover:text-indigo-600 transition-colors">Portal 360°</a>
-            <a href="#calculadora" className="hover:text-indigo-600 transition-colors">Calculadora ROI</a>
+            <a href="#permisos-privacidad" className="hover:text-emerald-600 transition-colors">Multirrol</a>
             <a href="#precios" className="hover:text-indigo-600 transition-colors">Planes</a>
-            <button type="button" onClick={onOpenLogin} className="hover:text-indigo-600 transition-colors cursor-pointer">
+            <span className="text-slate-300">|</span>
+            <button
+              type="button"
+              onClick={() => setShowTerminosModal(true)}
+              className="text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
+            >
+              Términos de Servicio
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPrivacidadModal(true)}
+              className="text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
+            >
+              Política de Privacidad
+            </button>
+            <span className="text-slate-300">|</span>
+            <button type="button" onClick={onOpenLogin} className="hover:text-indigo-600 transition-colors cursor-pointer font-bold">
               Acceso Clientes
             </button>
           </div>
         </div>
       </footer>
+
+      {/* MODALES LEGALES Y CHECKOUT DE SUSCRIPCIÓN */}
+      <SubscriptionCheckoutModal
+        isOpen={showCheckoutModal}
+        onClose={() => setShowCheckoutModal(false)}
+        initialPlanId={checkoutPlanId}
+        onSuccessSubscription={(_plan) => {
+          onEnterApp();
+        }}
+      />
+
+      <TerminosCondicionesModal
+        isOpen={showTerminosModal}
+        onClose={() => setShowTerminosModal(false)}
+      />
+
+      <PoliticaPrivacidadModal
+        isOpen={showPrivacidadModal}
+        onClose={() => setShowPrivacidadModal(false)}
+      />
     </div>
   );
 };
