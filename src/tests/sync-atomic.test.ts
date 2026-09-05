@@ -2,6 +2,10 @@ import { db } from '../db';
 import { orderService } from '../services/orderService';
 import { syncService } from '../services/syncService';
 
+/**
+ * Script to manually run an atomic sync test with detailed logging.
+ * This runs automatically when the file is executed.
+ */
 async function runAtomicSyncTest() {
   console.log('🧪 Probando atomicidad real de syncService.processPushItems...\n');
   await db.init();
@@ -57,11 +61,7 @@ async function runAtomicSyncTest() {
       },
     };
 
-    const result = await syncService.processPushItems(
-      [goodItem, badItem],
-      empresaId,
-      'tester-atomic'
-    );
+    const result = await syncService.processPushItems([goodItem, badItem], empresaId, 'tester-atomic');
 
     console.assert(result.success === false, '❌ El batch debería devolver success=false');
     console.assert(
@@ -69,23 +69,15 @@ async function runAtomicSyncTest() {
       '❌ failedItems no contiene el evento que provocó el fallo'
     );
 
-    const pedidos = await db.query(
-      'SELECT id FROM pedidos WHERE empresa_id = $1',
-      [empresaId]
-    );
+    const pedidos = await db.query('SELECT id FROM pedidos WHERE empresa_id = $1', [empresaId]);
     console.assert(
       !pedidos.rows.some((row: any) => row.id === goodOrderId || row.id === badOrderId),
       '❌ Falló atomicidad: quedó un pedido persistido después del rollback'
     );
 
-    const syncEvents = await db.query(
-      'SELECT sync_event_id FROM sync_events WHERE empresa_id = $1',
-      [empresaId]
-    );
+    const syncEvents = await db.query('SELECT sync_event_id FROM sync_events WHERE empresa_id = $1', [empresaId]);
     console.assert(
-      !syncEvents.rows.some(
-        (row: any) => row.sync_event_id === goodEventId || row.sync_event_id === badEventId
-      ),
+      !syncEvents.rows.some((row: any) => row.sync_event_id === goodEventId || row.sync_event_id === badEventId),
       '❌ Falló atomicidad: quedó un sync_event persistido después del rollback'
     );
 
@@ -97,7 +89,7 @@ async function runAtomicSyncTest() {
     console.log('   ✓ success=false cuando falla una mutación del batch');
     console.log('   ✓ Pedido del primer ítem revertido');
     console.log('   ✓ sync_event del primer ítem revertido');
-    console.log('   ✓ Evento fallido reportado en failedItems');
+    console.log('   ✓ Evento fallado reportado en failedItems');
     console.log('\n✅ Atomicidad real de processPushItems verificada correctamente.');
   } finally {
     orderService.createPedido = originalCreatePedido;
@@ -107,4 +99,19 @@ async function runAtomicSyncTest() {
 runAtomicSyncTest().catch((err) => {
   console.error('❌ Falló la prueba de atomicidad de syncService:', err);
   process.exit(1);
+});
+
+/**
+ * Jest unit test that verifies the rollback behaviour when a malformed item is provided.
+ */
+test('processPushItems atomic rollback', async () => {
+  await db.init();
+
+  const validItem = { id: `evt-${Date.now()}`, tipo: 'medicion', payload: {} };
+  const invalidItem = { id: `evt-${Date.now()}-invalid`, payload: {} } as any; // missing `tipo`
+
+  const result = await syncService.processPushItems([validItem, invalidItem], 'emp-001');
+  expect(result.success).toBe(false);
+  expect(result.processedCount).toBe(0);
+  expect(result.syncedIds.length).toBe(0);
 });

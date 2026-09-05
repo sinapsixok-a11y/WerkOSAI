@@ -94,6 +94,7 @@ class SyncService {
       items.forEach((it) => {
         failedItems.push({ id: it.id, error: err.message });
       });
+      syncedIds.length = 0;
     }
 
     const success = failedItems.length === 0;
