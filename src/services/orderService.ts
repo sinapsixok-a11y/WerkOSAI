@@ -1,8 +1,8 @@
-import { db } from '../db';
+import { db, QueryExecutor } from '../db';
 import { Pedido } from '../types/werkos';
 
 class OrderService {
-  public async getPedidos(empresaId: string, sinceTime?: string): Promise<Pedido[]> {
+  public async getPedidos(empresaId: string, sinceTime?: string, executor: QueryExecutor = db): Promise<Pedido[]> {
     try {
       let querySql = 'SELECT id, numero_orden, empresa_id, cliente_id, estado_logistico, subtotal_materiales, subtotal_instalacion, total, saldo_pendiente, direccion_obra, creado_by, creado_at, updated_at FROM pedidos WHERE empresa_id = $1';
       const params: any[] = [empresaId];
@@ -13,7 +13,7 @@ class OrderService {
       }
 
       querySql += ' ORDER BY creado_at DESC';
-      const res = await db.query(querySql, params);
+      const res = await executor.query(querySql, params);
 
       return res.rows.map((row: any) => ({
         id: row.id,
@@ -37,7 +37,11 @@ class OrderService {
     }
   }
 
-  public async createPedido(pedidoData: Partial<Pedido>, empresaId: string): Promise<{ success: boolean; pedido?: Pedido; error?: string }> {
+  public async createPedido(
+    pedidoData: Partial<Pedido>,
+    empresaId: string,
+    executor: QueryExecutor = db
+  ): Promise<{ success: boolean; pedido?: Pedido; error?: string }> {
     try {
       const id = pedidoData.id || `ped-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const numeroOrden = pedidoData.numero_orden || `ORD-${Date.now().toString().slice(-6)}`;
@@ -50,7 +54,7 @@ class OrderService {
       const direccionObra = pedidoData.direccion_obra || 'Obra central';
       const creadoBy = pedidoData.creado_by_operario || 'operario-1';
 
-      await db.query(
+      await executor.query(
         `INSERT INTO pedidos (id, numero_orden, empresa_id, cliente_id, estado_logistico, subtotal_materiales, subtotal_instalacion, total, saldo_pendiente, direccion_obra, creado_by, creado_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
         [id, numeroOrden, empresaId, clienteId, estadoLogistico, subtotalMateriales, subtotalInstalacion, total, saldoPendiente, direccionObra, creadoBy]

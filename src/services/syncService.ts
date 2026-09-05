@@ -1,4 +1,4 @@
-import { db } from '../db';
+import { db, QueryExecutor } from '../db';
 import { ItemSincronizacionOffline } from '../types/werkos';
 import { orderService } from './orderService';
 import { contactService } from './contactService';
@@ -19,25 +19,25 @@ class SyncService {
     const syncedIds: string[] = [];
     const failedItems: { id: string; error: string }[] = [];
 
-    for (const item of items) {
-      const syncEventId = item.id || `evt-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-      const entityId = item.pedido_id || item.id;
-      const entityType = item.tipo || 'pedidos';
-      const operation = (item.detalles?.operation as string) || 'CREATE';
-      const payloadJson = JSON.stringify(item.detalles || {});
+    // Wrap the whole batch in a single transaction
+    try {
+      await db.withTransaction(async (client) => {
+        for (const item of items) {
+          const syncEventId = item.id || `evt-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+          const entityId = item.pedido_id || item.id;
+          const entityType = item.tipo || 'pedidos';
+          const operation = (item.detalles?.operation as string) || 'CREATE';
+          const payloadJson = JSON.stringify(item.detalles || {});
 
-      try {
-        // Atomic Transaction: Both event logging and domain entity mutation execute inside a single transaction
-        await db.withTransaction(async (client) => {
-          // Check idempotency inside transaction
+          // Idempotency check inside the transaction
           const existingCheck = await client.query(
-            'SELECT id, processed_at FROM sync_events WHERE empresa_id = $1 AND sync_event_id = $2',
+            'SELECT id FROM sync_events WHERE empresa_id = $1 AND sync_event_id = $2',
             [empresaId, syncEventId]
           );
-
           if (existingCheck.rows.length > 0) {
             console.log(`[Sync Engine Idempotente] Evento ${syncEventId} ya procesado para tenant ${empresaId}. Omitiendo duplicado.`);
-            return;
+            syncedIds.push(item.id);
+            continue; // skip already processed event
           }
 
           // Record sync event
@@ -48,11 +48,11 @@ class SyncService {
             [dbRecordId, syncEventId, empresaId, 'device-mobile', userId, entityType, entityId, operation, payloadJson]
           );
 
-          // Apply mutations to domain entities inside transaction
+          // Apply domain mutations using the same executor (client)
           const details = item.detalles || {};
           if (entityType === 'cambio_estado' || entityType === 'remito_firma' || entityType === 'medicion') {
             if (details.pedido) {
-              await orderService.createPedido(
+              const res = await orderService.createPedido(
                 {
                   id: details.pedido.id || entityId,
                   numero_orden: details.pedido.numero_orden || item.pedido_numero || `ORD-${entityId.slice(-6)}`,
@@ -61,10 +61,14 @@ class SyncService {
                   direccion_obra: details.pedido.direccion_obra || 'Obra offline',
                   estado_logistico: details.pedido.estado_logistico || 'contacto_inicial',
                 },
-                empresaId
+                empresaId,
+                client as unknown as QueryExecutor
               );
+              if (!res.success) {
+                throw new Error(res.error || 'Error al insertar pedido dentro de la transacción');
+              }
             } else if (details.contacto) {
-              await contactService.createContacto(
+              const res = await contactService.createContacto(
                 {
                   id: details.contacto.id || `cnt-${Date.now()}`,
                   nombre: details.contacto.nombre || 'Contacto Offline',
@@ -72,21 +76,29 @@ class SyncService {
                   email: details.contacto.email || `${entityId}@werkos.local`,
                   direccion: details.contacto.direccion || 'Sin dirección',
                 },
-                empresaId
+                empresaId,
+                client as unknown as QueryExecutor
               );
+              if (!res.success) {
+                throw new Error(res.error || 'Error al insertar contacto dentro de la transacción');
+              }
             }
           }
-        });
 
-        syncedIds.push(item.id);
-      } catch (err: any) {
-        console.error(`Error procesando evento de sync offline transaccional ${syncEventId}:`, err);
-        failedItems.push({ id: item.id, error: err.message });
-      }
+          syncedIds.push(item.id);
+        }
+      });
+    } catch (err: any) {
+      console.error('Batch sync failed, rolling back transaction:', err);
+      // Record failure for each item (could be refined to specific failing items)
+      items.forEach((it) => {
+        failedItems.push({ id: it.id, error: err.message });
+      });
     }
 
+    const success = failedItems.length === 0;
     return {
-      success: true,
+      success,
       processedCount: syncedIds.length,
       syncedIds,
       failedItems: failedItems.length > 0 ? failedItems : undefined,

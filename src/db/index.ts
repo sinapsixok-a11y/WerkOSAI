@@ -4,7 +4,11 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-class DatabaseService {
+export interface QueryExecutor {
+  query: <T = any>(text: string, params?: any[]) => Promise<{ rows: T[] }>;
+}
+
+class DatabaseService implements QueryExecutor {
   private pool: Pool | null = null;
   private isPgAvailable = false;
   // In-memory relational store fallback if PostgreSQL database is not connected locally
@@ -29,6 +33,8 @@ class DatabaseService {
         max: 10,
         idleTimeoutMillis: 30000,
       });
+    } else if (process.env.NODE_ENV === 'production') {
+      throw new Error('[SECURITY FATAL] DATABASE_URL environment variable is required in production mode!');
     }
   }
 
@@ -41,6 +47,9 @@ class DatabaseService {
         console.log('✅ Base de datos PostgreSQL conectada correctamente.');
         await this.createTablesPg();
       } catch (err: any) {
+        if (process.env.NODE_ENV === 'production') {
+          throw new Error(`[SECURITY FATAL] Failed to connect to production PostgreSQL database: ${err.message}`);
+        }
         console.warn('⚠️ No se pudo conectar a PostgreSQL (Uso de adaptador relacional de fallback en memoria):', err.message);
         this.isPgAvailable = false;
       }
@@ -49,7 +58,9 @@ class DatabaseService {
       this.isPgAvailable = false;
     }
 
-    await this.seedInitialData();
+    if (process.env.NODE_ENV !== 'production') {
+      await this.seedInitialData();
+    }
   }
 
   private async createTablesPg(): Promise<void> {

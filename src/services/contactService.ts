@@ -1,8 +1,8 @@
-import { db } from '../db';
+import { db, QueryExecutor } from '../db';
 import { Contacto } from '../types/werkos';
 
 class ContactService {
-  public async getContactos(empresaId: string, sinceTime?: string): Promise<Contacto[]> {
+  public async getContactos(empresaId: string, sinceTime?: string, executor: QueryExecutor = db): Promise<Contacto[]> {
     try {
       let querySql = 'SELECT id, empresa_id, nombre, apellido, telefono, email, direccion, tipo_contacto, condicion_iva, notas, creado_at, updated_at FROM contactos WHERE empresa_id = $1';
       const params: any[] = [empresaId];
@@ -13,7 +13,7 @@ class ContactService {
       }
 
       querySql += ' ORDER BY creado_at DESC';
-      const res = await db.query(querySql, params);
+      const res = await executor.query(querySql, params);
 
       return res.rows.map((row: any) => ({
         id: row.id,
@@ -36,7 +36,11 @@ class ContactService {
     }
   }
 
-  public async createContacto(contactoData: Partial<Contacto>, empresaId: string): Promise<{ success: boolean; contacto?: Contacto; error?: string }> {
+  public async createContacto(
+    contactoData: Partial<Contacto>,
+    empresaId: string,
+    executor: QueryExecutor = db
+  ): Promise<{ success: boolean; contacto?: Contacto; error?: string }> {
     try {
       const id = contactoData.id || `cnt-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
       const nombre = contactoData.nombre || 'Contacto Nuevo';
@@ -48,7 +52,7 @@ class ContactService {
       const condicionIva = contactoData.condicion_iva || 'consumidor_final';
       const notas = contactoData.notas || '';
 
-      await db.query(
+      await executor.query(
         `INSERT INTO contactos (id, empresa_id, nombre, apellido, telefono, email, direccion, tipo_contacto, condicion_iva, notas, creado_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
         [id, empresaId, nombre, apellido, telefono, email, direccion, tipoContacto, condicionIva, notas]

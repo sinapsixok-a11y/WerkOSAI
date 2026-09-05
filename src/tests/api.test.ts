@@ -113,6 +113,32 @@ async function runAllTests() {
   console.assert(pushResult2.syncedIds.includes(syncEventId), '❌ Falló manejo idempotente de evento duplicado');
   console.log('   ✓ Re-envío duplicado de evento detectado e ignorado (Idempotencia verificada)');
 
+  // Test 4.b: Rollback Atomicity Verification
+  console.log('\n4️⃣.b Probando Rollback Atómico Transaccional:');
+  const failedSyncEventId = `evt-fail-${Date.now()}`;
+  let rollbackCaught = false;
+  try {
+    await db.withTransaction(async (client) => {
+      await client.query(
+        `INSERT INTO sync_events (id, sync_event_id, empresa_id, device_id, user_id, entity_type, entity_id, operation, payload_json)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [`se-${failedSyncEventId}`, failedSyncEventId, 'emp-001', 'dev-1', 'usr-1', 'pedido', 'ped-fail', 'CREATE', '{}']
+      );
+      // Intentional failure to trigger rollback
+      throw new Error('Simulated business mutation failure');
+    });
+  } catch (err: any) {
+    rollbackCaught = true;
+  }
+  console.assert(rollbackCaught === true, '❌ Falló captura de excepción transaccional');
+
+  const checkFailedEvent = await db.query(
+    'SELECT id FROM sync_events WHERE empresa_id = $1 AND sync_event_id = $2',
+    ['emp-001', failedSyncEventId]
+  );
+  console.assert(checkFailedEvent.rows.length === 0, '❌ Falló Rollback: El evento persistió a pesar de la falla');
+  console.log('   ✓ Rollback atómico verificado: El evento fallido se revirtió 100% sin dejar huellas en la DB');
+
   // Test 5: Incremental Pull Sync Filter
   console.log('\n5️⃣  Probando Sincronización Incremental (Pull Sync sinceTime):');
   const pastTimestamp = new Date(Date.now() - 60000).toISOString();
@@ -144,7 +170,7 @@ async function runAllTests() {
   console.assert(logs.length > 0, '❌ Falló lectura de logs de auditoría');
   console.log(`   ✓ Auditoría verificada: ${logs.length} registros recuperados`);
 
-  console.log('\n✅ ¡TODAS LAS PRUEBAS DE SEGURIDAD E INTEGRACIÓN PASARON EXITOSAMENTE!');
+  console.log('\n✅ ¡TODAS LAS PRUEBAS DE SEGURIDAD, ROLLBACK E INTEGRACIÓN PASARON EXITOSAMENTE!');
 }
 
 runAllTests().catch((err) => {

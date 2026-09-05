@@ -61,6 +61,31 @@ async function startServer() {
     next();
   };
 
+  // Auth Rate Limiter Middleware against brute-force attacks (Max 10 requests per minute per IP)
+  const authRateMap = new Map<string, { count: number; resetTime: number }>();
+  const authRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const windowMs = 60 * 1000;
+    const maxRequests = 10;
+
+    const record = authRateMap.get(ip);
+    if (!record || now > record.resetTime) {
+      authRateMap.set(ip, { count: 1, resetTime: now + windowMs });
+      return next();
+    }
+
+    if (record.count >= maxRequests) {
+      return res.status(429).json({
+        success: false,
+        error: 'Demasiados intentos de autenticación. Por favor, intente de nuevo en 1 minuto.',
+      });
+    }
+
+    record.count += 1;
+    next();
+  };
+
   // Health check
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
@@ -335,7 +360,7 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
   // =========================================================================
 
   // Auth: Email & Password
-  app.post('/api/v1/auth/login', async (req, res) => {
+  app.post('/api/v1/auth/login', authRateLimiter, async (req, res) => {
     const { email, password } = req.body;
     const result = await authService.loginWithEmail(email, password);
     if (!result.success) {
@@ -345,7 +370,7 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
   });
 
   // Auth: Operator PIN
-  app.post('/api/v1/auth/login-pin', async (req, res) => {
+  app.post('/api/v1/auth/login-pin', authRateLimiter, async (req, res) => {
     const { pinCode, empresaId = 'emp-001' } = req.body;
     const result = await authService.loginWithPin(pinCode, empresaId);
     if (!result.success) {
