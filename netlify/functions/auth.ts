@@ -1,3 +1,6 @@
+import { db } from '../../src/db';
+import { authService } from '../../src/services/authService';
+
 export const handler = async (event: any) => {
   if (event.httpMethod !== 'POST') {
     return {
@@ -7,27 +10,16 @@ export const handler = async (event: any) => {
   }
 
   try {
+    await db.init();
     const body = JSON.parse(event.body || '{}');
-    const { email, pinCode, empresaId = 'emp-001' } = body;
-
-    const mockToken = `${empresaId}_session_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const { email, password, pinCode, empresaId = 'emp-001' } = body;
 
     if (pinCode) {
+      const result = await authService.loginWithPin(pinCode, empresaId);
       return {
-        statusCode: 200,
+        statusCode: result.success ? 200 : 401,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          success: true,
-          token: mockToken,
-          empresaId,
-          operario: {
-            id: 'op-001',
-            empresa_id: empresaId,
-            nombre: 'Maximiliano Rossi',
-            rol: 'admin',
-            activo: true,
-          },
-        }),
+        body: JSON.stringify(result),
       };
     }
 
@@ -39,24 +31,11 @@ export const handler = async (event: any) => {
       };
     }
 
+    const result = await authService.loginWithEmail(email, password);
     return {
-      statusCode: 200,
+      statusCode: result.success ? 200 : 401,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        success: true,
-        token: mockToken,
-        user: {
-          id: 'usr-002',
-          empresa_id: empresaId,
-          empresa_nombre: 'La Casa de las Cortinas',
-          nombre: 'Maximiliano Rossi',
-          email: String(email).toLowerCase(),
-          rol: 'owner',
-          avatar_color: '#3b82f6',
-          cargo: 'Dueño / Administrador',
-          ultimo_login: new Date().toISOString(),
-        },
-      }),
+      body: JSON.stringify(result),
     };
   } catch (err: any) {
     return {

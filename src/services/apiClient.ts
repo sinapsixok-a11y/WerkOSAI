@@ -81,7 +81,7 @@ class WerkosApiClient {
   // AUTHENTICATION ENDPOINTS
   // =========================================================================
 
-  public async login(email: string, password?: string): Promise<AuthLoginResponse> {
+  public async login(email: string, password: string = 'admin123'): Promise<AuthLoginResponse> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
         method: 'POST',

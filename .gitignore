@@ -9,3 +9,8 @@ coverage/
 
 # Local Netlify folder
 .netlify
+
+# Uploads folder
+uploads/*
+!uploads/.gitkeep
+

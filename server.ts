@@ -3,10 +3,20 @@ import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
+import { db } from './src/db';
+import { authService } from './src/services/authService';
+import { requireAuth, AuthenticatedRequest } from './src/middleware/authMiddleware';
+import { orderService } from './src/services/orderService';
+import { contactService } from './src/services/contactService';
+import { syncService } from './src/services/syncService';
+import { storageService } from './src/services/storageService';
+import { auditService } from './src/services/auditService';
+import { workshopService } from './src/services/workshopService';
 
 dotenv.config();
 
 async function startServer() {
+  await db.init();
   const app = express();
   const PORT = 3000;
 
@@ -96,38 +106,6 @@ async function startServer() {
           obstaculos_detectados: [],
           puntos_clave: [],
           segmentos_sugeridos: [],
-        });
-      }
-              tipo: 'mocheta_der',
-              etiqueta: 'Distancia a Pared Der (Mocheta)',
-              valor_mm: mochetaDer,
-              color: '#0284c7',
-              confianza_ai: 0.94,
-              origen: 'ia_vision',
-            },
-            {
-              id: `seg-ai-dintel-${Date.now()}`,
-              p1: { x: 50, y: 10, label: 'I' },
-              p2: { x: 50, y: 26, label: 'J' },
-              tipo: 'dintel_techo',
-              etiqueta: 'Distancia al Techo (Dintel)',
-              valor_mm: dintelTecho,
-              color: '#0284c7',
-              confianza_ai: 0.95,
-              origen: 'ia_vision',
-            },
-            {
-              id: `seg-ai-antepecho-${Date.now()}`,
-              p1: { x: 50, y: 82, label: 'K' },
-              p2: { x: 50, y: 94, label: 'L' },
-              tipo: 'antepecho_piso',
-              etiqueta: 'Distancia al Piso (Antepecho)',
-              valor_mm: antepechoPiso,
-              color: '#0284c7',
-              confianza_ai: 0.93,
-              origen: 'ia_vision',
-            },
-          ],
         });
       }
 
@@ -352,133 +330,87 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
   // WERKOS SAAS API V1 - AUTHENTICATION, MULTITENANT & OFFLINE SYNC
   // =========================================================================
 
-  // Tenant & Session Middleware
-  const tenantMiddleware = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const authHeader = req.headers.authorization;
-    const empresaHeader = req.headers['x-empresa-id'] as string;
+  // =========================================================================
+  // WERKOS SAAS API V1 - AUTHENTICATION, MULTITENANT & OFFLINE SYNC
+  // =========================================================================
 
-    let empresaId = empresaHeader || 'emp-001';
-    let token = '';
-
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      token = authHeader.substring(7);
-      // In production JWT decoding extracts claims: { sub: userId, empresaId: tenantId }
-      if (token.includes('emp-')) {
-        empresaId = token.split('_')[0] || empresaId;
-      }
+  // Auth: Email & Password
+  app.post('/api/v1/auth/login', async (req, res) => {
+    const { email, password } = req.body;
+    const result = await authService.loginWithEmail(email, password);
+    if (!result.success) {
+      return res.status(401).json(result);
     }
-
-    (req as any).empresaId = empresaId;
-    (req as any).authToken = token;
-    next();
-  };
-
-  // Auth: Email & Password / Demo Login
-  app.post('/api/v1/auth/login', (req, res) => {
-    const { email } = req.body;
-    if (!email || typeof email !== 'string') {
-      return res.status(400).json({ success: false, error: 'Email requerido' });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const mockToken = `emp-001_session_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-
-    res.json({
-      success: true,
-      token: mockToken,
-      user: {
-        id: 'usr-002',
-        empresa_id: 'emp-001',
-        empresa_nombre: 'La Casa de las Cortinas',
-        nombre: 'Maximiliano Rossi',
-        email: cleanEmail,
-        rol: 'owner',
-        avatar_color: '#3b82f6',
-        cargo: 'Dueño / Administrador',
-        ultimo_login: new Date().toISOString(),
-      },
-    });
+    res.json(result);
   });
 
   // Auth: Operator PIN
-  app.post('/api/v1/auth/login-pin', (req, res) => {
+  app.post('/api/v1/auth/login-pin', async (req, res) => {
     const { pinCode, empresaId = 'emp-001' } = req.body;
-    if (!pinCode) {
-      return res.status(400).json({ success: false, error: 'PIN de operario requerido' });
+    const result = await authService.loginWithPin(pinCode, empresaId);
+    if (!result.success) {
+      return res.status(401).json(result);
     }
-
-    const mockToken = `${empresaId}_op_pin_${Date.now()}`;
-    res.json({
-      success: true,
-      token: mockToken,
-      empresaId,
-      operario: {
-        id: 'op-001',
-        empresa_id: empresaId,
-        nombre: 'Maximiliano Rossi',
-        rol: 'admin',
-        activo: true,
-      },
-    });
+    res.json(result);
   });
 
   // Multitenant Orders API
-  app.get('/api/v1/pedidos', tenantMiddleware, (req, res) => {
-    const empresaId = (req as any).empresaId || 'emp-001';
+  app.get('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
+    const pedidos = await orderService.getPedidos(empresaId);
     res.json({
       success: true,
       empresaId,
       timestamp: new Date().toISOString(),
-      pedidos: [],
+      pedidos,
     });
   });
 
-  app.post('/api/v1/pedidos', tenantMiddleware, (req, res) => {
-    const empresaId = (req as any).empresaId || 'emp-001';
+  app.post('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
     const pedidoData = req.body;
-
-    res.status(201).json({
-      success: true,
-      empresaId,
-      pedido: {
-        ...pedidoData,
-        id: pedidoData.id || `ped-${Date.now()}`,
-        empresa_id: empresaId,
-        created_at: new Date().toISOString(),
-      },
-    });
+    const result = await orderService.createPedido(pedidoData, empresaId);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
   });
 
   // Multitenant Contacts API
-  app.get('/api/v1/contactos', tenantMiddleware, (req, res) => {
-    const empresaId = (req as any).empresaId || 'emp-001';
+  app.get('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
+    const contactos = await contactService.getContactos(empresaId);
     res.json({
       success: true,
       empresaId,
-      contactos: [],
+      contactos,
     });
   });
 
+  app.post('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
+    const contactoData = req.body;
+    const result = await contactService.createContacto(contactoData, empresaId);
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    res.status(201).json(result);
+  });
+
   // Offline Sync Engine Push (Mobile Field App -> Server)
-  app.post('/api/v1/sync/push', tenantMiddleware, (req, res) => {
+  app.post('/api/v1/sync/push', requireAuth, async (req: AuthenticatedRequest, res) => {
     try {
-      const empresaId = (req as any).empresaId || 'emp-001';
+      const empresaId = req.empresaId!;
+      const userId = req.user?.userId || 'op-001';
       const { items = [] } = req.body;
 
       if (!Array.isArray(items)) {
         return res.status(400).json({ success: false, error: 'Lista de items inválida' });
       }
 
-      const syncedIds: string[] = items.map((item: any) => item.id || `item-${Date.now()}`);
-
-      console.log(`[Offline Sync Push] Tenant: ${empresaId} | Procesados ${syncedIds.length} elementos de la cola offline.`);
-
-      res.json({
-        success: true,
-        processedCount: syncedIds.length,
-        syncedIds,
-        timestamp: new Date().toISOString(),
-      });
+      const result = await syncService.processPushItems(items, empresaId, userId);
+      console.log(`[Offline Sync Push] Tenant: ${empresaId} | Procesados ${result.processedCount} elementos de la cola offline de forma idempotente.`);
+      res.json(result);
     } catch (err: any) {
       console.error('Error al procesar cola de sincronización offline:', err);
       res.status(500).json({ success: false, error: err.message });
@@ -486,15 +418,111 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
   });
 
   // Offline Sync Engine Pull (Server -> Mobile Field App)
-  app.get('/api/v1/sync/pull', tenantMiddleware, (req, res) => {
-    const empresaId = (req as any).empresaId || 'emp-001';
-    res.json({
-      success: true,
-      empresaId,
-      timestamp: new Date().toISOString(),
-      pedidos: [],
-      contactos: [],
-    });
+  app.get('/api/v1/sync/pull', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
+    const sinceTime = req.query.since as string | undefined;
+    const result = await syncService.pullUpdates(empresaId, sinceTime);
+    res.json(result);
+  });
+
+  // =========================================================================
+  // STORAGE SERVICE API
+  // =========================================================================
+  app.post('/api/v1/storage/upload', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const empresaId = req.empresaId!;
+      const { base64Data, filenamePrefix = 'obra', mimeType = 'image/jpeg' } = req.body;
+
+      if (!base64Data) {
+        return res.status(400).json({ success: false, error: 'base64Data requerido' });
+      }
+
+      const metadata = await storageService.saveBase64Image(base64Data, empresaId, filenamePrefix, mimeType);
+      res.status(201).json({ success: true, metadata });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/v1/storage/files/:empresaId/:filename', (req, res) => {
+    const { empresaId, filename } = req.params;
+    const filePath = storageService.getFilePath(empresaId, filename);
+    if (!filePath) {
+      return res.status(404).json({ error: 'Archivo no encontrado' });
+    }
+    res.sendFile(filePath);
+  });
+
+  // =========================================================================
+  // OBSERVABILITY & AUDIT LOGS
+  // =========================================================================
+  app.get('/api/v1/system/health', (req, res) => {
+    res.json(auditService.getHealth());
+  });
+
+  app.get('/api/v1/system/audit-logs', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
+    const limit = Number(req.query.limit || 50);
+    const logs = await auditService.getLogs(empresaId, limit);
+    res.json({ success: true, empresaId, logs });
+  });
+
+  // =========================================================================
+  // WORKSHOP & NESTING CUT OPTIMIZATION ENGINE
+  // =========================================================================
+  app.post('/api/v1/taller/nesting-corte', requireAuth, (req: AuthenticatedRequest, res) => {
+    const { items = [], anchoRolloMm = 2500 } = req.body;
+    const result = workshopService.calculateNesting(items, anchoRolloMm);
+    res.json({ success: true, nesting: result });
+  });
+
+  app.get('/api/v1/taller/hoja-taller/:pedidoId', requireAuth, async (req: AuthenticatedRequest, res) => {
+    const empresaId = req.empresaId!;
+    const pedidoId = req.params.pedidoId;
+    const result = await workshopService.getHojaTaller(pedidoId, empresaId);
+    res.json(result);
+  });
+
+  // =========================================================================
+  // REMITO FIRMADO CIERRE EN OBRA
+  // =========================================================================
+  app.post('/api/v1/pedidos/:id/remito-firmado', requireAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const empresaId = req.empresaId!;
+      const pedidoId = req.params.id;
+      const { remitoFirmado } = req.body;
+
+      if (!remitoFirmado || !remitoFirmado.firma_base64) {
+        return res.status(400).json({ success: false, error: 'Firma digital de remito requerida' });
+      }
+
+      const savedFile = await storageService.saveBase64Image(
+        remitoFirmado.firma_base64,
+        empresaId,
+        `remito_firma_${pedidoId}`,
+        'image/png'
+      );
+
+      await auditService.logEvent(empresaId, req.user?.userId || 'op-001', 'REMITO_FIRMADO', 'pedido', pedidoId, {
+        numero_remito: remitoFirmado.numero_remito,
+        firmado_por: remitoFirmado.firmado_por,
+        saldo_abonado: remitoFirmado.saldo_abonado,
+        firma_url: savedFile.url,
+      });
+
+      res.json({
+        success: true,
+        pedidoId,
+        estado: 'finalizado',
+        remito: {
+          ...remitoFirmado,
+          firma_url: savedFile.url,
+          firmado_at: new Date().toISOString(),
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   // Vite middleware setup

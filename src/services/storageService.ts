@@ -1,0 +1,81 @@
+import fs from 'fs';
+import path from 'path';
+import { db } from '../db';
+
+export interface StoredFileMetadata {
+  id: string;
+  empresaId: string;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string;
+  uploadedAt: string;
+}
+
+class StorageService {
+  private uploadsDir: string;
+
+  constructor() {
+    this.uploadsDir = path.join(process.cwd(), 'uploads');
+    this.ensureDirectoryExists(this.uploadsDir);
+  }
+
+  private ensureDirectoryExists(dirPath: string) {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+  }
+
+  public async saveBase64Image(
+    base64Data: string,
+    empresaId: string,
+    filenamePrefix: string = 'media',
+    mimeType: string = 'image/jpeg'
+  ): Promise<StoredFileMetadata> {
+    const cleanBase64 = base64Data.replace(/^data:image\/[a-z0-9+]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+
+    const extension = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : 'jpg';
+    const fileId = `file-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const filename = `${filenamePrefix}_${fileId}.${extension}`;
+
+    const tenantDir = path.join(this.uploadsDir, empresaId);
+    this.ensureDirectoryExists(tenantDir);
+
+    const filePath = path.join(tenantDir, filename);
+    fs.writeFileSync(filePath, buffer);
+
+    const publicUrl = `/api/v1/storage/files/${empresaId}/${filename}`;
+
+    const metadata: StoredFileMetadata = {
+      id: fileId,
+      empresaId,
+      filename,
+      originalName: `${filenamePrefix}.${extension}`,
+      mimeType,
+      sizeBytes: buffer.length,
+      url: publicUrl,
+      uploadedAt: new Date().toISOString(),
+    };
+
+    // Record audit log
+    await db.query(
+      'INSERT INTO audit_logs (empresa_id, usuario_id, accion, entidad, entidad_id, detalles) VALUES ($1, $2, $3, $4, $5, $6)',
+      [empresaId, 'system', 'UPLOAD_FILE', 'storage', fileId, JSON.stringify({ filename, sizeBytes: buffer.length })]
+    );
+
+    return metadata;
+  }
+
+  public getFilePath(empresaId: string, filename: string): string | null {
+    const sanitizedFilename = path.basename(filename);
+    const filePath = path.join(this.uploadsDir, empresaId, sanitizedFilename);
+    if (fs.existsSync(filePath)) {
+      return filePath;
+    }
+    return null;
+  }
+}
+
+export const storageService = new StorageService();

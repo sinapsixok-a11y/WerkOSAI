@@ -1,0 +1,388 @@
+import { Pool } from 'pg';
+import bcrypt from 'bcryptjs';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+class DatabaseService {
+  private pool: Pool | null = null;
+  private isPgAvailable = false;
+  // In-memory relational store fallback if PostgreSQL database is not connected locally
+  private inMemoryTables: Record<string, any[]> = {
+    empresas: [],
+    usuarios: [],
+    membresias: [],
+    sesiones: [],
+    contactos: [],
+    pedidos: [],
+    pedido_items: [],
+    sync_events: [],
+    audit_logs: [],
+  };
+
+  constructor() {
+    const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    if (connectionString) {
+      this.pool = new Pool({
+        connectionString,
+        ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+        max: 10,
+        idleTimeoutMillis: 30000,
+      });
+    }
+  }
+
+  public async init(): Promise<void> {
+    if (this.pool) {
+      try {
+        const client = await this.pool.connect();
+        this.isPgAvailable = true;
+        client.release();
+        console.log('✅ Base de datos PostgreSQL conectada correctamente.');
+        await this.createTablesPg();
+      } catch (err: any) {
+        console.warn('⚠️ No se pudo conectar a PostgreSQL (Uso de adaptador relacional de fallback en memoria):', err.message);
+        this.isPgAvailable = false;
+      }
+    } else {
+      console.log('ℹ️ DATABASE_URL no configurada. Inicializando almacenamiento relacional en memoria con esquema DDL.');
+      this.isPgAvailable = false;
+    }
+
+    await this.seedInitialData();
+  }
+
+  private async createTablesPg(): Promise<void> {
+    if (!this.pool) return;
+    const client = await this.pool.connect();
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS empresas (
+          id VARCHAR(64) PRIMARY KEY,
+          nombre_comercial TEXT NOT NULL,
+          cuit VARCHAR(32),
+          plan_suscripcion VARCHAR(32) DEFAULT 'active',
+          telefono TEXT,
+          email TEXT,
+          direccion TEXT,
+          ciudad TEXT,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS usuarios (
+          id VARCHAR(64) PRIMARY KEY,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          nombre TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          pin_hash TEXT,
+          rol VARCHAR(32) DEFAULT 'owner',
+          cargo TEXT,
+          avatar_color VARCHAR(16) DEFAULT '#3b82f6',
+          activo BOOLEAN DEFAULT TRUE,
+          ultimo_login TIMESTAMP WITH TIME ZONE,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS membresias (
+          id VARCHAR(64) PRIMARY KEY,
+          usuario_id VARCHAR(64) NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          rol VARCHAR(32) NOT NULL,
+          estado VARCHAR(32) DEFAULT 'active',
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT unique_user_empresa UNIQUE (usuario_id, empresa_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS contactos (
+          id VARCHAR(64) PRIMARY KEY,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          nombre TEXT NOT NULL,
+          apellido TEXT,
+          telefono TEXT NOT NULL,
+          email TEXT NOT NULL,
+          direccion TEXT NOT NULL,
+          tipo_contacto VARCHAR(64) NOT NULL,
+          condicion_iva VARCHAR(64),
+          notas TEXT,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS pedidos (
+          id VARCHAR(64) PRIMARY KEY,
+          numero_orden VARCHAR(64) NOT NULL,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          cliente_id VARCHAR(64) REFERENCES contactos(id) ON DELETE SET NULL,
+          estado_logistico VARCHAR(64) NOT NULL DEFAULT 'contacto_inicial',
+          subtotal_materiales NUMERIC(12,2) DEFAULT 0,
+          subtotal_instalacion NUMERIC(12,2) DEFAULT 0,
+          total NUMERIC(12,2) DEFAULT 0,
+          saldo_pendiente NUMERIC(12,2) DEFAULT 0,
+          direccion_obra TEXT NOT NULL,
+          creado_by TEXT NOT NULL,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS sync_events (
+          id VARCHAR(64) PRIMARY KEY,
+          sync_event_id VARCHAR(128) NOT NULL,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          device_id VARCHAR(128),
+          user_id VARCHAR(64),
+          entity_type VARCHAR(64) NOT NULL,
+          entity_id VARCHAR(128) NOT NULL,
+          operation VARCHAR(32) NOT NULL,
+          payload_json TEXT NOT NULL,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          processed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          CONSTRAINT unique_empresa_sync_event UNIQUE (empresa_id, sync_event_id)
+        );
+      `);
+    } finally {
+      client.release();
+    }
+  }
+
+  private async seedInitialData(): Promise<void> {
+    const demoEmpresa = {
+      id: 'emp-001',
+      nombre_comercial: 'La Casa de las Cortinas',
+      cuit: '30-71234567-8',
+      plan_suscripcion: 'active',
+      telefono: '+54 11 4589-1234',
+      email: 'contacto@lacasadelascortinas.com',
+      direccion: 'Av. Cabildo 2450',
+      ciudad: 'CABA',
+      creado_at: new Date().toISOString(),
+    };
+
+    const passwordHash = await bcrypt.hash('admin123', 10);
+    const pinHash = await bcrypt.hash('1234', 10);
+
+    const demoUser = {
+      id: 'usr-002',
+      empresa_id: 'emp-001',
+      nombre: 'Maximiliano Rossi',
+      email: 'diego@example.com',
+      password_hash: passwordHash,
+      pin_hash: pinHash,
+      rol: 'owner',
+      cargo: 'Dueño / Administrador',
+      avatar_color: '#3b82f6',
+      activo: true,
+      creado_at: new Date().toISOString(),
+    };
+
+    const demoMembresia = {
+      id: 'mem-001',
+      usuario_id: 'usr-002',
+      empresa_id: 'emp-001',
+      rol: 'owner',
+      estado: 'active',
+      creado_at: new Date().toISOString(),
+    };
+
+    if (this.isPgAvailable && this.pool) {
+      try {
+        await this.pool.query(
+          `INSERT INTO empresas (id, nombre_comercial, cuit, plan_suscripcion, telefono, email, direccion, ciudad)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (id) DO NOTHING`,
+          [demoEmpresa.id, demoEmpresa.nombre_comercial, demoEmpresa.cuit, demoEmpresa.plan_suscripcion, demoEmpresa.telefono, demoEmpresa.email, demoEmpresa.direccion, demoEmpresa.ciudad]
+        );
+
+        await this.pool.query(
+          `INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, pin_hash, rol, cargo, avatar_color, activo)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (id) DO NOTHING`,
+          [demoUser.id, demoUser.empresa_id, demoUser.nombre, demoUser.email, demoUser.password_hash, demoUser.pin_hash, demoUser.rol, demoUser.cargo, demoUser.avatar_color, demoUser.activo]
+        );
+
+        await this.pool.query(
+          `INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (usuario_id, empresa_id) DO NOTHING`,
+          [demoMembresia.id, demoMembresia.usuario_id, demoMembresia.empresa_id, demoMembresia.rol, demoMembresia.estado]
+        );
+      } catch (err: any) {
+        console.error('Error sembrando datos iniciales en PG:', err);
+      }
+    } else {
+      if (!this.inMemoryTables.empresas.some((e) => e.id === demoEmpresa.id)) {
+        this.inMemoryTables.empresas.push(demoEmpresa);
+      }
+      if (!this.inMemoryTables.usuarios.some((u) => u.email === demoUser.email)) {
+        this.inMemoryTables.usuarios.push(demoUser);
+      }
+      if (!this.inMemoryTables.membresias.some((m) => m.usuario_id === demoMembresia.usuario_id && m.empresa_id === demoMembresia.empresa_id)) {
+        this.inMemoryTables.membresias.push(demoMembresia);
+      }
+    }
+  }
+
+  // Generic query execution interface
+  public async query<T = any>(sqlText: string, params: any[] = []): Promise<{ rows: T[] }> {
+    if (this.isPgAvailable && this.pool) {
+      const res = await this.pool.query(sqlText, params);
+      return { rows: res.rows as T[] };
+    }
+
+    // In-memory SQL simulator for basic CRUD operations
+    return this.queryInMemory<T>(sqlText, params);
+  }
+
+  private queryInMemory<T>(sqlText: string, params: any[]): { rows: T[] } {
+    const cleanSql = sqlText.trim().toUpperCase();
+
+    if (cleanSql.startsWith('SELECT')) {
+      if (cleanSql.includes('FROM USUARIOS')) {
+        let results = [...this.inMemoryTables.usuarios];
+        if (cleanSql.includes('WHERE EMAIL =')) {
+          const email = params[0];
+          results = results.filter((u) => u.email.toLowerCase() === String(email).toLowerCase());
+        } else if (cleanSql.includes('WHERE ID =')) {
+          const id = params[0];
+          results = results.filter((u) => u.id === id);
+        } else if (cleanSql.includes('PIN_HASH IS NOT NULL')) {
+          results = results.filter((u) => u.pin_hash);
+        }
+        return { rows: results as any };
+      }
+
+      if (cleanSql.includes('FROM MEMBRESIAS')) {
+        let results = [...this.inMemoryTables.membresias];
+        if (cleanSql.includes('WHERE USUARIO_ID =') && cleanSql.includes('EMPRESA_ID =')) {
+          const userId = params[0];
+          const empresaId = params[1];
+          results = results.filter((m) => m.usuario_id === userId && m.empresa_id === empresaId);
+        } else if (cleanSql.includes('WHERE USUARIO_ID =')) {
+          const userId = params[0];
+          results = results.filter((m) => m.usuario_id === userId);
+        }
+        return { rows: results as any };
+      }
+
+      if (cleanSql.includes('FROM CONTACTOS')) {
+        let results = [...this.inMemoryTables.contactos];
+        if (cleanSql.includes('WHERE EMPRESA_ID =')) {
+          const empresaId = params[0];
+          results = results.filter((c) => c.empresa_id === empresaId);
+        }
+        return { rows: results as any };
+      }
+
+      if (cleanSql.includes('FROM PEDIDOS')) {
+        let results = [...this.inMemoryTables.pedidos];
+        if (cleanSql.includes('WHERE EMPRESA_ID =')) {
+          const empresaId = params[0];
+          results = results.filter((p) => p.empresa_id === empresaId);
+        }
+        return { rows: results as any };
+      }
+
+      if (cleanSql.includes('FROM SYNC_EVENTS')) {
+        let results = [...this.inMemoryTables.sync_events];
+        if (cleanSql.includes('WHERE EMPRESA_ID =') && cleanSql.includes('SYNC_EVENT_ID =')) {
+          const empresaId = params[0];
+          const syncEventId = params[1];
+          results = results.filter((s) => s.empresa_id === empresaId && s.sync_event_id === syncEventId);
+        }
+        return { rows: results as any };
+      }
+
+      if (cleanSql.includes('FROM AUDIT_LOGS')) {
+        let results = [...this.inMemoryTables.audit_logs];
+        if (cleanSql.includes('WHERE EMPRESA_ID =')) {
+          const empresaId = params[0];
+          results = results.filter((a) => a.empresa_id === empresaId);
+        }
+        return { rows: results as any };
+      }
+    }
+
+    if (cleanSql.startsWith('INSERT INTO CONTACTOS')) {
+      const item = {
+        id: params[0],
+        empresa_id: params[1],
+        nombre: params[2],
+        apellido: params[3],
+        telefono: params[4],
+        email: params[5],
+        direccion: params[6],
+        tipo_contacto: params[7],
+        condicion_iva: params[8],
+        notas: params[9],
+        creado_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.contactos.push(item);
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO PEDIDOS')) {
+      const item = {
+        id: params[0],
+        numero_orden: params[1],
+        empresa_id: params[2],
+        cliente_id: params[3],
+        estado_logistico: params[4] || 'contacto_inicial',
+        subtotal_materiales: params[5] || 0,
+        subtotal_instalacion: params[6] || 0,
+        total: params[7] || 0,
+        saldo_pendiente: params[8] || 0,
+        direccion_obra: params[9] || '',
+        creado_by: params[10] || 'admin',
+        creado_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.pedidos.push(item);
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO SYNC_EVENTS')) {
+      const item = {
+        id: params[0],
+        sync_event_id: params[1],
+        empresa_id: params[2],
+        device_id: params[3],
+        user_id: params[4],
+        entity_type: params[5],
+        entity_id: params[6],
+        operation: params[7],
+        payload_json: params[8],
+        created_at: new Date().toISOString(),
+        processed_at: new Date().toISOString(),
+      };
+
+      // Check unique constraint for idempotency
+      const existing = this.inMemoryTables.sync_events.find(
+        (s) => s.empresa_id === item.empresa_id && s.sync_event_id === item.sync_event_id
+      );
+      if (!existing) {
+        this.inMemoryTables.sync_events.push(item);
+      }
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO AUDIT_LOGS')) {
+      const item = {
+        id: this.inMemoryTables.audit_logs.length + 1,
+        empresa_id: params[0],
+        usuario_id: params[1],
+        accion: params[2],
+        entidad: params[3],
+        entidad_id: params[4],
+        detalles: params[5],
+        creado_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.audit_logs.push(item);
+      return { rows: [item as any] };
+    }
+
+    return { rows: [] };
+  }
+}
+
+export const db = new DatabaseService();
