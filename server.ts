@@ -27,19 +27,50 @@ async function startServer() {
     });
   };
 
+  // Simple In-Memory Rate Limiter Middleware for AI requests (Max 30 requests per minute per IP)
+  const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
+  const aiRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const windowMs = 60 * 1000;
+    const maxRequests = 30;
+
+    const record = rateLimitMap.get(ip);
+    if (!record || now > record.resetTime) {
+      rateLimitMap.set(ip, { count: 1, resetTime: now + windowMs });
+      return next();
+    }
+
+    if (record.count >= maxRequests) {
+      return res.status(429).json({
+        error: 'Límite de solicitudes de visión AI alcanzado. Por favor, espere un momento antes de volver a intentar.',
+      });
+    }
+
+    record.count += 1;
+    next();
+  };
+
   // Health check
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() });
   });
 
   // AI Room & Window Vision Measurement Endpoint
-  app.post('/api/ai/measure-room', async (req, res) => {
+  app.post('/api/ai/measure-room', aiRateLimiter, async (req, res) => {
     try {
       const { imageBase64, mimeType = 'image/jpeg', ambienteNombre, productoSugerido, laserAnchor } = req.body;
 
-      if (!imageBase64) {
+      if (!imageBase64 || typeof imageBase64 !== 'string') {
         return res.status(400).json({ error: 'Falta la imagen codificada en Base64' });
       }
+
+      if (imageBase64.length > 25 * 1024 * 1024) {
+        return res.status(413).json({ error: 'La imagen excede el límite máximo permitido de 15MB.' });
+      }
+
+      const validMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic'];
+      const sanitizedMime = validMimes.includes(mimeType.toLowerCase()) ? mimeType.toLowerCase() : 'image/jpeg';
 
       // Clean base64 string
       const base64Data = imageBase64.replace(/^data:image\/[a-z0-9+]+;base64,/, '');
@@ -249,7 +280,7 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
             {
               inlineData: {
                 data: base64Data,
-                mimeType: mimeType,
+                mimeType: sanitizedMime,
               },
             },
             {

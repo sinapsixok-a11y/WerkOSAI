@@ -4,7 +4,7 @@
  * "La Casa de las Cortinas" & SaaS Platform Architecture
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { werkosStore } from './services/store';
 import { ActiveTab, TopBar } from './components/navigation/TopBar';
 import { GlobalDashboard } from './components/dashboard/GlobalDashboard';
@@ -18,25 +18,34 @@ import { ProveedoresManager } from './components/proveedores/ProveedoresManager'
 import { InventarioManager } from './components/inventario/InventarioManager';
 import { NotificationsCenter } from './components/notifications/NotificationsCenter';
 import { PushToastBanner } from './components/notifications/PushToastBanner';
-import { SchemaStudio } from './components/sql/SchemaStudio';
 import { PinAuthModal } from './components/auth/PinAuthModal';
-import { CalendarAgendaManager } from './components/calendar/CalendarAgendaManager';
-import { SeguimientoCampoMap } from './components/campo/SeguimientoCampoMap';
-import { GoogleWorkspaceHub } from './components/workspace/GoogleWorkspaceHub';
 import { GlobalSearchSpotlightModal } from './components/search/GlobalSearchSpotlightModal';
 import { LandingPage } from './components/landing/LandingPage';
-import { SuperAdminBackoffice } from './components/superadmin/SuperAdminBackoffice';
 import { MiPlanModal } from './components/suscripcion/MiPlanModal';
 import { AuthModal } from './components/auth/AuthModal';
 import { RegisterModal } from './components/auth/RegisterModal';
 import { ClientTrackingPortal } from './components/tracking/ClientTrackingPortal';
 import { CustomerLookupModal } from './components/lookup/CustomerLookupModal';
-import { BotConfigSettings } from './components/settings/BotConfigSettings';
-import { FleetManagementView } from './components/fleet/FleetManagementView';
-import { AccessControlView } from './components/hr/AccessControlView';
-import { IntegrationsMarketplaceView } from './components/integrations/IntegrationsMarketplaceView';
-import { LeadPipelineView } from './components/crm/LeadPipelineView';
 import { Operario, PlanTierId } from './types/werkos';
+
+// Lazy loaded heavy secondary modules for optimal bundle size and LCP performance
+const SchemaStudio = lazy(() => import('./components/sql/SchemaStudio').then((m) => ({ default: m.SchemaStudio })));
+const CalendarAgendaManager = lazy(() => import('./components/calendar/CalendarAgendaManager').then((m) => ({ default: m.CalendarAgendaManager })));
+const SeguimientoCampoMap = lazy(() => import('./components/campo/SeguimientoCampoMap').then((m) => ({ default: m.SeguimientoCampoMap })));
+const GoogleWorkspaceHub = lazy(() => import('./components/workspace/GoogleWorkspaceHub').then((m) => ({ default: m.GoogleWorkspaceHub })));
+const SuperAdminBackoffice = lazy(() => import('./components/superadmin/SuperAdminBackoffice').then((m) => ({ default: m.SuperAdminBackoffice })));
+const BotConfigSettings = lazy(() => import('./components/settings/BotConfigSettings').then((m) => ({ default: m.BotConfigSettings })));
+const FleetManagementView = lazy(() => import('./components/fleet/FleetManagementView').then((m) => ({ default: m.FleetManagementView })));
+const AccessControlView = lazy(() => import('./components/hr/AccessControlView').then((m) => ({ default: m.AccessControlView })));
+const IntegrationsMarketplaceView = lazy(() => import('./components/integrations/IntegrationsMarketplaceView').then((m) => ({ default: m.IntegrationsMarketplaceView })));
+const LeadPipelineView = lazy(() => import('./components/crm/LeadPipelineView').then((m) => ({ default: m.LeadPipelineView })));
+
+const ViewLoadingFallback = () => (
+  <div className="w-full min-h-[400px] flex flex-col items-center justify-center space-y-4 p-8 bg-white/60 backdrop-blur-sm rounded-2xl border border-slate-200/80 shadow-sm animate-pulse">
+    <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+    <div className="text-xs font-semibold text-slate-500 tracking-wide uppercase">Cargando Módulo WerkOS...</div>
+  </div>
+);
 
 export type AppMode = 'app' | 'landing' | 'superadmin' | 'tracking';
 
@@ -222,7 +231,7 @@ export default function App() {
   // 3. SUPERADMIN BACKOFFICE MODE
   if (appMode === 'superadmin') {
     return (
-      <>
+      <Suspense fallback={<ViewLoadingFallback />}>
         <SuperAdminBackoffice
           onSwitchTenant={(empresaId) => {
             werkosStore.switchTenant(empresaId);
@@ -239,7 +248,7 @@ export default function App() {
             setIsRegisterModalOpen(false);
           }}
         />
-      </>
+      </Suspense>
     );
   }
 
@@ -266,132 +275,134 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
-        {activeTab === 'dashboard' && (
-          <GlobalDashboard
-            onNavigateToCampo={handleNavigateToCampo}
-            onNavigateToPedidos={handleNavigateToPedidos}
-            onNavigateToCotizador={() => setActiveTab('cotizador')}
-            onOpenPinModal={() => setIsPinModalOpen(true)}
-          />
-        )}
+        <Suspense fallback={<ViewLoadingFallback />}>
+          {activeTab === 'dashboard' && (
+            <GlobalDashboard
+              onNavigateToCampo={handleNavigateToCampo}
+              onNavigateToPedidos={handleNavigateToPedidos}
+              onNavigateToCotizador={() => setActiveTab('cotizador')}
+              onOpenPinModal={() => setIsPinModalOpen(true)}
+            />
+          )}
 
-        {activeTab === 'calendario' && (
-          <CalendarAgendaManager
-            pedidos={tenantPedidos}
-            operarios={tenantOperarios}
-            onOpenPedidoDetails={(_pedidoId) => {
-              handleNavigateToPedidos();
-            }}
-          />
-        )}
+          {activeTab === 'calendario' && (
+            <CalendarAgendaManager
+              pedidos={tenantPedidos}
+              operarios={tenantOperarios}
+              onOpenPedidoDetails={(_pedidoId) => {
+                handleNavigateToPedidos();
+              }}
+            />
+          )}
 
-        {activeTab === 'gps_campo' && <SeguimientoCampoMap />}
+          {activeTab === 'gps_campo' && <SeguimientoCampoMap />}
 
-        {activeTab === 'flota' && <FleetManagementView />}
+          {activeTab === 'flota' && <FleetManagementView />}
 
-        {activeTab === 'crm_leads' && (
-          <LeadPipelineView
-            onNavigateTab={(tab) => setActiveTab(tab)}
-            onSelectLeadForQuote={() => {
-              setActiveTab('cotizador');
-            }}
-          />
-        )}
+          {activeTab === 'crm_leads' && (
+            <LeadPipelineView
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onSelectLeadForQuote={() => {
+                setActiveTab('cotizador');
+              }}
+            />
+          )}
 
-        {activeTab === 'pipeline' && (
-          <PipelineClientes
-            onSelectPedidoForCampo={handleNavigateToCampo}
-            onRegisterPayment={handleRegisterPayment}
-          />
-        )}
+          {activeTab === 'pipeline' && (
+            <PipelineClientes
+              onSelectPedidoForCampo={handleNavigateToCampo}
+              onRegisterPayment={handleRegisterPayment}
+            />
+          )}
 
-        {activeTab === 'contactos' && (
-          <ContactosManager
-            onSelectContactoForQuote={(_contactoId) => {
-              setActiveTab('cotizador');
-            }}
-            onSelectContactoForPipeline={(_contactoId) => {
-              setActiveTab('pipeline');
-            }}
-          />
-        )}
+          {activeTab === 'contactos' && (
+            <ContactosManager
+              onSelectContactoForQuote={(_contactoId) => {
+                setActiveTab('cotizador');
+              }}
+              onSelectContactoForPipeline={(_contactoId) => {
+                setActiveTab('pipeline');
+              }}
+            />
+          )}
 
-        {activeTab === 'campo' && (
-          <MobileFieldApp
-            initialPedidoId={campoInitialPedidoId}
-            onOpenPinModal={() => setIsPinModalOpen(true)}
-          />
-        )}
+          {activeTab === 'campo' && (
+            <MobileFieldApp
+              initialPedidoId={campoInitialPedidoId}
+              onOpenPinModal={() => setIsPinModalOpen(true)}
+            />
+          )}
 
-        {activeTab === 'cotizador' && (
-          <CotizadorObra
-            onOrderCreated={handleOrderCreated}
-            onOpenPinModal={() => setIsPinModalOpen(true)}
-          />
-        )}
+          {activeTab === 'cotizador' && (
+            <CotizadorObra
+              onOrderCreated={handleOrderCreated}
+              onOpenPinModal={() => setIsPinModalOpen(true)}
+            />
+          )}
 
-        {activeTab === 'pedidos' && (
-          <PedidosManager
-            initialFilter={pedidosFilter}
-            onOpenPinModal={() => setIsPinModalOpen(true)}
-            onSelectPedidoForCampo={handleNavigateToCampo}
-            onRegisterPayment={handleRegisterPayment}
-            searchFilter={searchQuery}
-          />
-        )}
+          {activeTab === 'pedidos' && (
+            <PedidosManager
+              initialFilter={pedidosFilter}
+              onOpenPinModal={() => setIsPinModalOpen(true)}
+              onSelectPedidoForCampo={handleNavigateToCampo}
+              onRegisterPayment={handleRegisterPayment}
+              searchFilter={searchQuery}
+            />
+          )}
 
-        {activeTab === 'proveedores' && (
-          <ProveedoresManager
-            proveedores={storeState.proveedores}
-            materiales={tenantMateriales}
-            ordenesCompra={storeState.ordenesCompra}
-            facturasProveedor={storeState.facturasProveedor}
-          />
-        )}
+          {activeTab === 'proveedores' && (
+            <ProveedoresManager
+              proveedores={storeState.proveedores}
+              materiales={tenantMateriales}
+              ordenesCompra={storeState.ordenesCompra}
+              facturasProveedor={storeState.facturasProveedor}
+            />
+          )}
 
-        {activeTab === 'inventario' && (
-          <InventarioManager
-            materiales={tenantMateriales}
-            movimientosStock={storeState.movimientosStock}
-            proveedores={storeState.proveedores}
-          />
-        )}
+          {activeTab === 'inventario' && (
+            <InventarioManager
+              materiales={tenantMateriales}
+              movimientosStock={storeState.movimientosStock}
+              proveedores={storeState.proveedores}
+            />
+          )}
 
-        {activeTab === 'caja' && (
-          <CajaManager
-            initialPedidoId={cajaInitialPedidoId}
-            onOpenPinModal={() => setIsPinModalOpen(true)}
-          />
-        )}
+          {activeTab === 'caja' && (
+            <CajaManager
+              initialPedidoId={cajaInitialPedidoId}
+              onOpenPinModal={() => setIsPinModalOpen(true)}
+            />
+          )}
 
-        {activeTab === 'notificaciones' && (
-          <NotificationsCenter
-            notificaciones={storeState.notificaciones}
-            preferencias={storeState.preferenciasNotificaciones}
-          />
-        )}
+          {activeTab === 'notificaciones' && (
+            <NotificationsCenter
+              notificaciones={storeState.notificaciones}
+              preferencias={storeState.preferenciasNotificaciones}
+            />
+          )}
 
-        {activeTab === 'sql' && <SchemaStudio />}
+          {activeTab === 'sql' && <SchemaStudio />}
 
-        {activeTab === 'workspace' && <GoogleWorkspaceHub />}
+          {activeTab === 'workspace' && <GoogleWorkspaceHub />}
 
-        {activeTab === 'bot_whatsapp' && (
-          <BotConfigSettings
-            onOpenTrackingPortal={(id) => {
-              setPublicTrackingId(id);
-              setAppMode('tracking');
-            }}
-          />
-        )}
+          {activeTab === 'bot_whatsapp' && (
+            <BotConfigSettings
+              onOpenTrackingPortal={(id) => {
+                setPublicTrackingId(id);
+                setAppMode('tracking');
+              }}
+            />
+          )}
 
-        {activeTab === 'control_acceso' && <AccessControlView />}
+          {activeTab === 'control_acceso' && <AccessControlView />}
 
-        {activeTab === 'integraciones' && (
-          <IntegrationsMarketplaceView
-            onNavigateTab={(tab) => setActiveTab(tab)}
-            onOpenPricing={() => setIsMiPlanModalOpen(true)}
-          />
-        )}
+          {activeTab === 'integraciones' && (
+            <IntegrationsMarketplaceView
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onOpenPricing={() => setIsMiPlanModalOpen(true)}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Global Foreground Push Notification Banner */}

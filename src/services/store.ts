@@ -165,12 +165,44 @@ export interface WerkosState {
 
 type Listener = () => void;
 
-class WerkosStore {
-  private state: WerkosState;
-  private listeners: Set<Listener> = new Set();
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     this.state = this.loadState();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('beforeunload', () => this.flushSaveState());
+    }
+  }
+
+  private saveState(state: WerkosState) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      console.error('Error al guardar estado de WerkOS en localStorage:', e);
+    }
+  }
+
+  public flushSaveState() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.saveState(this.state);
+  }
+
+  private saveStateDebounced() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+    }
+    this.saveTimer = setTimeout(() => {
+      this.saveState(this.state);
+      this.saveTimer = null;
+    }, 250);
+  }
+
+  private notify() {
+    this.saveStateDebounced();
+    this.listeners.forEach((listener) => listener());
   }
 
   private loadState(): WerkosState {
@@ -307,18 +339,7 @@ class WerkosStore {
     }
   }
 
-  private saveState(state: WerkosState) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (e) {
-      console.error('Error al guardar estado de WerkOS en localStorage:', e);
-    }
-  }
 
-  private notify() {
-    this.saveState(this.state);
-    this.listeners.forEach((listener) => listener());
-  }
 
   public subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
