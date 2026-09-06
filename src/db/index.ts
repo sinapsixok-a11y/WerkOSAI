@@ -171,6 +171,8 @@ class DatabaseService implements QueryExecutor {
 
     const passwordHash = await bcrypt.hash('admin123', 10);
     const pinHash = await bcrypt.hash('1234', 10);
+    const devPasswordHash = await bcrypt.hash('cortinas2026', 10);
+    const devPinHash = await bcrypt.hash('1974', 10);
 
     const demoUser = {
       id: 'usr-002',
@@ -186,9 +188,32 @@ class DatabaseService implements QueryExecutor {
       creado_at: new Date().toISOString(),
     };
 
+    const devUser = {
+      id: 'usr-dev-workos',
+      empresa_id: 'emp-001',
+      nombre: 'Director Dev (workos1974)',
+      email: 'workos1974@gmail.com',
+      password_hash: devPasswordHash,
+      pin_hash: devPinHash,
+      rol: 'owner',
+      cargo: 'Director General & Dueño de Taller (Dev)',
+      avatar_color: '#4f46e5',
+      activo: true,
+      creado_at: new Date().toISOString(),
+    };
+
     const demoMembresia = {
       id: 'mem-001',
       usuario_id: 'usr-002',
+      empresa_id: 'emp-001',
+      rol: 'owner',
+      estado: 'active',
+      creado_at: new Date().toISOString(),
+    };
+
+    const devMembresia = {
+      id: 'mem-dev-001',
+      usuario_id: 'usr-dev-workos',
       empresa_id: 'emp-001',
       rol: 'owner',
       estado: 'active',
@@ -212,10 +237,24 @@ class DatabaseService implements QueryExecutor {
         );
 
         await this.pool.query(
+          `INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, pin_hash, rol, cargo, avatar_color, activo)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (id) DO NOTHING`,
+          [devUser.id, devUser.empresa_id, devUser.nombre, devUser.email, devUser.password_hash, devUser.pin_hash, devUser.rol, devUser.cargo, devUser.avatar_color, devUser.activo]
+        );
+
+        await this.pool.query(
           `INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (usuario_id, empresa_id) DO NOTHING`,
           [demoMembresia.id, demoMembresia.usuario_id, demoMembresia.empresa_id, demoMembresia.rol, demoMembresia.estado]
+        );
+
+        await this.pool.query(
+          `INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (usuario_id, empresa_id) DO NOTHING`,
+          [devMembresia.id, devMembresia.usuario_id, devMembresia.empresa_id, devMembresia.rol, devMembresia.estado]
         );
       } catch (err: any) {
         console.error('Error sembrando datos iniciales en PG:', err);
@@ -227,8 +266,14 @@ class DatabaseService implements QueryExecutor {
       if (!this.inMemoryTables.usuarios.some((u) => u.email === demoUser.email)) {
         this.inMemoryTables.usuarios.push(demoUser);
       }
+      if (!this.inMemoryTables.usuarios.some((u) => u.email === devUser.email)) {
+        this.inMemoryTables.usuarios.push(devUser);
+      }
       if (!this.inMemoryTables.membresias.some((m) => m.usuario_id === demoMembresia.usuario_id && m.empresa_id === demoMembresia.empresa_id)) {
         this.inMemoryTables.membresias.push(demoMembresia);
+      }
+      if (!this.inMemoryTables.membresias.some((m) => m.usuario_id === devMembresia.usuario_id && m.empresa_id === devMembresia.empresa_id)) {
+        this.inMemoryTables.membresias.push(devMembresia);
       }
     }
   }
