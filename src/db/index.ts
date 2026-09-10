@@ -29,11 +29,17 @@ class DatabaseService implements QueryExecutor {
   constructor() {
     const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
     if (connectionString) {
+      const isProd = process.env.NODE_ENV === 'production';
       this.pool = new Pool({
         connectionString,
-        ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
-        max: 10,
-        idleTimeoutMillis: 30000,
+        ssl: isProd ? { rejectUnauthorized: false } : false,
+        max: isProd ? 1 : 10,
+        idleTimeoutMillis: isProd ? 10000 : 30000,
+        connectionTimeoutMillis: 10000,
+      });
+
+      this.pool.on('error', (err) => {
+        console.error('⚠️ Error inesperado en cliente inactivo del pool de PostgreSQL:', err);
       });
     } else {
       console.warn('⚠️ DATABASE_URL no configurada. Inicializando almacenamiento relacional en memoria.');
