@@ -21,6 +21,8 @@ import {
 import { UsuarioAuth, RolUsuarioSaaS } from '../../types/werkos';
 import { werkosStore } from '../../services/store';
 
+import { apiClient } from '../../services/apiClient';
+
 interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -34,37 +36,50 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onSuccess,
   onOpenRegister,
 }) => {
+  const isDevMode = typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [activeTab, setActiveTab] = useState<'login' | 'quick_profiles'>('quick_profiles');
+  const [activeTab, setActiveTab] = useState<'login' | 'quick_profiles'>('login');
 
   if (!isOpen) return null;
 
   const authUsers = werkosStore.getAuthUsers();
 
-  const handleEmailLogin = (e: React.FormEvent) => {
+  const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setLoading(true);
 
-    const res = werkosStore.login(email, password);
-    if (res.success && res.user) {
-      onSuccess(res.user);
-    } else {
-      setErrorMsg(res.error || 'Error al iniciar sesión');
+    try {
+      const res = await apiClient.login(email.trim(), password);
+      setLoading(false);
+      if (res.success && res.user) {
+        werkosStore.setCurrentUser(res.user);
+        onSuccess(res.user);
+      } else {
+        setErrorMsg(res.error || 'Credenciales inválidas');
+      }
+    } catch (err: any) {
+      setLoading(false);
+      setErrorMsg('Error al conectar con el servidor de autenticación');
     }
   };
 
-  const handleSelectDemoProfile = (userId: string) => {
+  const handleSelectDemoProfile = async (userId: string) => {
     setErrorMsg('');
     const targetUser = authUsers.find((u) => u.id === userId);
     if (!targetUser) return;
 
-    const res = werkosStore.login(targetUser.email);
+    setLoading(true);
+    const res = await apiClient.login(targetUser.email, targetUser.email === 'diego@example.com' ? 'admin123' : 'cortinas2026');
+    setLoading(false);
     if (res.success && res.user) {
+      werkosStore.setCurrentUser(res.user);
       onSuccess(res.user);
     } else {
-      setErrorMsg(res.error || 'Error al iniciar sesión');
+      setErrorMsg(res.error || 'Error al iniciar sesión contra el servidor');
     }
   };
 
@@ -91,30 +106,32 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </div>
 
-        {/* Tab switch */}
-        <div className="grid grid-cols-2 bg-slate-950 p-1 border-b border-slate-800 text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => setActiveTab('quick_profiles')}
-            className={`py-2 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'quick_profiles' ? 'bg-amber-400 text-black shadow-md' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Perfiles de Demostración</span>
-          </button>
+        {/* Tab switch (only if DEV) */}
+        {isDevMode && (
+          <div className="grid grid-cols-2 bg-slate-950 p-1 border-b border-slate-800 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('quick_profiles')}
+              className={`py-2 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'quick_profiles' ? 'bg-amber-400 text-black shadow-md' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Perfiles de Demostración (DEV)</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('login')}
-            className={`py-2 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'login' ? 'bg-amber-400 text-black shadow-md' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Email & Contraseña</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('login')}
+              className={`py-2 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                activeTab === 'login' ? 'bg-amber-400 text-black shadow-md' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Email & Contraseña</span>
+            </button>
+          </div>
+        )}
 
         {/* Body */}
         <div className="p-6 space-y-4">

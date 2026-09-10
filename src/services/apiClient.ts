@@ -3,7 +3,7 @@
  * WerkOS - Centralized HTTP API Client for SaaS Backend & Multitenant Isolation
  */
 
-import { Pedido, Contacto, UsuarioAuth, ItemSincronizacionOffline } from '../types/werkos';
+import { Pedido, Contacto, Presupuesto, UsuarioAuth, ItemSincronizacionOffline } from '../types/werkos';
 
 const API_BASE_URL = typeof window !== 'undefined' ? window.location.origin : '';
 const TOKEN_KEY = 'werkos_auth_token_v1';
@@ -100,6 +100,72 @@ class WerkosApiClient {
     }
   }
 
+  public async getMe(): Promise<AuthLoginResponse> {
+    if (!this.token) {
+      return { success: false, error: 'Sin sesión (token ausente)' };
+    }
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+        method: 'GET',
+        headers: this.getHeaders(),
+      });
+
+      if (res.status === 401) {
+        this.clearToken();
+        return { success: false, error: 'Sesión expirada o inválida' };
+      }
+
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error al conectar con el servidor para revalidar sesión' };
+    }
+  }
+
+  public async logout(): Promise<{ success: boolean }> {
+    try {
+      if (this.token) {
+        await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+          method: 'POST',
+          headers: this.getHeaders(),
+        });
+      }
+    } catch (err) {
+      // Ignore network errors on logout
+    } finally {
+      this.clearToken();
+    }
+    return { success: true };
+  }
+
+  public async register(params: {
+    nombre_comercial: string;
+    cuit?: string;
+    owner_nombre: string;
+    owner_email: string;
+    password?: string;
+    plan_tier?: string;
+    telefono?: string;
+    ciudad?: string;
+  }): Promise<AuthLoginResponse> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify(params),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.token) {
+        this.setToken(data.token);
+      }
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error al conectar con el servidor de registro' };
+    }
+  }
+
   public async loginOperarioPin(pinCode: string, empresaId: string): Promise<AuthLoginResponse> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/auth/login-pin`, {
@@ -164,6 +230,65 @@ class WerkosApiClient {
     } catch (err) {
       console.warn('Error fetching contactos from API:', err);
       return [];
+    }
+  }
+
+  public async createContacto(contacto: Partial<Contacto>, empresaId: string): Promise<{ success: boolean; contacto?: Contacto; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/contactos`, {
+        method: 'POST',
+        headers: this.getHeaders(empresaId),
+        body: JSON.stringify(contacto),
+      });
+
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error al guardar contacto en el servidor' };
+    }
+  }
+
+  public async getPresupuestos(empresaId: string): Promise<Presupuesto[]> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/presupuestos`, {
+        headers: this.getHeaders(empresaId),
+      });
+
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      const data = await res.json();
+      return data.presupuestos || [];
+    } catch (err) {
+      console.warn('Error fetching presupuestos from API:', err);
+      return [];
+    }
+  }
+
+  public async createPresupuesto(presupuesto: Partial<Presupuesto>, empresaId: string): Promise<{ success: boolean; presupuesto?: Presupuesto; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/presupuestos`, {
+        method: 'POST',
+        headers: this.getHeaders(empresaId),
+        body: JSON.stringify(presupuesto),
+      });
+
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error al guardar cotización en el servidor' };
+    }
+  }
+
+  public async convertirPresupuestoAPedido(presupuestoId: string, empresaId: string): Promise<{ success: boolean; pedidoId?: string; numeroOrden?: string; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/presupuestos/${encodeURIComponent(presupuestoId)}/convertir`, {
+        method: 'POST',
+        headers: this.getHeaders(empresaId),
+      });
+
+      const data = await res.json();
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error al convertir cotización a pedido' };
     }
   }
 

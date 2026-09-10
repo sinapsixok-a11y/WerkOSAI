@@ -17,6 +17,8 @@ class DatabaseService implements QueryExecutor {
     usuarios: [],
     membresias: [],
     sesiones: [],
+    presupuestos: [],
+    presupuesto_items: [],
     contactos: [],
     pedidos: [],
     pedido_items: [],
@@ -144,6 +146,44 @@ class DatabaseService implements QueryExecutor {
           created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
           processed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
           CONSTRAINT unique_empresa_sync_event UNIQUE (empresa_id, sync_event_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS presupuestos (
+          id VARCHAR(64) PRIMARY KEY,
+          numero_presupuesto VARCHAR(64) NOT NULL,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          cliente_id VARCHAR(64) REFERENCES contactos(id) ON DELETE SET NULL,
+          cliente_nombre TEXT,
+          estado VARCHAR(32) NOT NULL DEFAULT 'borrador',
+          subtotal_materiales NUMERIC(12,2) DEFAULT 0,
+          subtotal_instalacion NUMERIC(12,2) DEFAULT 0,
+          descuento_monto NUMERIC(12,2) DEFAULT 0,
+          total NUMERIC(12,2) DEFAULT 0,
+          direccion_obra TEXT,
+          localidad_obra TEXT,
+          observaciones_obra TEXT,
+          notas_comerciales TEXT,
+          tiempo_entrega_estimado_dias INT DEFAULT 15,
+          pedido_convertido_id VARCHAR(64),
+          pedido_convertido_numero VARCHAR(64),
+          creado_by TEXT,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS presupuesto_items (
+          id VARCHAR(64) PRIMARY KEY,
+          presupuesto_id VARCHAR(64) NOT NULL REFERENCES presupuestos(id) ON DELETE CASCADE,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          ambiente TEXT NOT NULL,
+          tipo_producto VARCHAR(64) NOT NULL,
+          ancho_mm INT DEFAULT 1000,
+          alto_mm INT DEFAULT 1000,
+          cantidad INT DEFAULT 1,
+          precio_unitario NUMERIC(12,2) DEFAULT 0,
+          subtotal_item NUMERIC(12,2) DEFAULT 0,
+          detalle_tecnico_json TEXT,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
         );
       `);
     } finally {
@@ -324,6 +364,15 @@ class DatabaseService implements QueryExecutor {
     const cleanSql = sqlText.trim().toUpperCase();
 
     if (cleanSql.startsWith('SELECT')) {
+      if (cleanSql.includes('FROM EMPRESAS')) {
+        let results = [...this.inMemoryTables.empresas];
+        if (cleanSql.includes('WHERE ID =')) {
+          const id = params[0];
+          results = results.filter((e) => e.id === id);
+        }
+        return { rows: results as any };
+      }
+
       if (cleanSql.includes('FROM USUARIOS')) {
         let results = [...this.inMemoryTables.usuarios];
         if (cleanSql.includes('WHERE EMAIL =')) {
@@ -379,6 +428,25 @@ class DatabaseService implements QueryExecutor {
         return { rows: results as any };
       }
 
+      if (cleanSql.includes('FROM PRESUPUESTOS')) {
+        let results = [...this.inMemoryTables.presupuestos];
+        if (cleanSql.includes('WHERE EMPRESA_ID =')) {
+          const empresaId = params[0];
+          results = results.filter((p) => p.empresa_id === empresaId);
+        }
+        return { rows: results as any };
+      }
+
+      if (cleanSql.includes('FROM PRESUPUESTO_ITEMS')) {
+        let results = [...this.inMemoryTables.presupuesto_items];
+        if (cleanSql.includes('WHERE PRESUPUESTO_ID =')) {
+          const presupuestoId = params[0];
+          const empresaId = params[1];
+          results = results.filter((i) => i.presupuesto_id === presupuestoId && (empresaId ? i.empresa_id === empresaId : true));
+        }
+        return { rows: results as any };
+      }
+
       if (cleanSql.includes('FROM AUDIT_LOGS')) {
         let results = [...this.inMemoryTables.audit_logs];
         if (cleanSql.includes('WHERE EMPRESA_ID =')) {
@@ -387,6 +455,76 @@ class DatabaseService implements QueryExecutor {
         }
         return { rows: results as any };
       }
+    }
+
+    if (cleanSql.startsWith('UPDATE USUARIOS')) {
+      if (cleanSql.includes('ACTIVO = FALSE')) {
+        const userId = params[0];
+        const user = this.inMemoryTables.usuarios.find((u) => u.id === userId);
+        if (user) {
+          user.activo = false;
+        }
+      }
+      return { rows: [] };
+    }
+
+    if (cleanSql.startsWith('UPDATE PRESUPUESTOS')) {
+      const pedidoConvertidoId = params[0];
+      const pedidoConvertidoNumero = params[1];
+      const presupuestoId = params[2];
+      const empresaId = params[3];
+      const coti = this.inMemoryTables.presupuestos.find((p) => p.id === presupuestoId && p.empresa_id === empresaId);
+      if (coti) {
+        coti.estado = 'aceptado';
+        coti.pedido_convertido_id = pedidoConvertidoId;
+        coti.pedido_convertido_numero = pedidoConvertidoNumero;
+      }
+      return { rows: [] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO EMPRESAS')) {
+      const item = {
+        id: params[0],
+        nombre_comercial: params[1],
+        cuit: params[2],
+        plan_suscripcion: params[3] || 'active',
+        telefono: params[4],
+        email: params[5],
+        ciudad: params[6],
+        creado_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.empresas.push(item);
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO USUARIOS')) {
+      const item = {
+        id: params[0],
+        empresa_id: params[1],
+        nombre: params[2],
+        email: params[3],
+        password_hash: params[4],
+        rol: params[5] || 'owner',
+        cargo: params[6],
+        avatar_color: params[7] || '#3b82f6',
+        activo: params[8] !== undefined ? params[8] : true,
+        creado_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.usuarios.push(item);
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO MEMBRESIAS')) {
+      const item = {
+        id: params[0],
+        usuario_id: params[1],
+        empresa_id: params[2],
+        rol: params[3],
+        estado: params[4] || 'active',
+        creado_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.membresias.push(item);
+      return { rows: [item as any] };
     }
 
     if (cleanSql.startsWith('INSERT INTO CONTACTOS')) {
@@ -428,6 +566,50 @@ class DatabaseService implements QueryExecutor {
       return { rows: [item as any] };
     }
 
+    if (cleanSql.startsWith('INSERT INTO PRESUPUESTOS')) {
+      const item = {
+        id: params[0],
+        numero_presupuesto: params[1],
+        empresa_id: params[2],
+        cliente_id: params[3],
+        cliente_nombre: params[4],
+        estado: params[5],
+        subtotal_materiales: params[6],
+        subtotal_instalacion: params[7],
+        descuento_monto: params[8],
+        total: params[9],
+        direccion_obra: params[10],
+        localidad_obra: params[11],
+        observaciones_obra: params[12],
+        notas_comerciales: params[13],
+        tiempo_entrega_estimado_dias: params[14],
+        creado_by: params[15],
+        creado_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.presupuestos.push(item);
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.startsWith('INSERT INTO PRESUPUESTO_ITEMS')) {
+      const item = {
+        id: params[0],
+        presupuesto_id: params[1],
+        empresa_id: params[2],
+        ambiente: params[3],
+        tipo_producto: params[4],
+        ancho_mm: params[5],
+        alto_mm: params[6],
+        cantidad: params[7],
+        precio_unitario: params[8],
+        subtotal_item: params[9],
+        detalle_tecnico_json: params[10],
+        creado_at: new Date().toISOString(),
+      };
+      this.inMemoryTables.presupuesto_items.push(item);
+      return { rows: [item as any] };
+    }
+
     if (cleanSql.startsWith('INSERT INTO SYNC_EVENTS')) {
       const item = {
         id: params[0],
@@ -466,6 +648,39 @@ class DatabaseService implements QueryExecutor {
       };
       this.inMemoryTables.audit_logs.push(item);
       return { rows: [item as any] };
+    }
+
+    // Token blacklist operations
+    if (cleanSql.startsWith('INSERT INTO TOKEN_BLACKLIST')) {
+      const item = {
+        jti: params[0],
+        expires_at: params[1],
+      };
+      // Idempotent: only insert if not already present
+      if (!this.inMemoryTables.token_blacklist.some((t) => t.jti === item.jti)) {
+        this.inMemoryTables.token_blacklist.push(item);
+      }
+      return { rows: [item as any] };
+    }
+
+    if (cleanSql.includes('FROM TOKEN_BLACKLIST') && cleanSql.startsWith('SELECT')) {
+      let results = [...this.inMemoryTables.token_blacklist];
+      if (cleanSql.includes('WHERE JTI =')) {
+        const jti = params[0];
+        results = results.filter((t) => t.jti === jti);
+      }
+      return { rows: results as any };
+    }
+
+    if (cleanSql.startsWith('DELETE FROM TOKEN_BLACKLIST')) {
+      if (cleanSql.includes('EXPIRES_AT')) {
+        // Cleanup expired tokens
+        const now = params[0] || new Date().toISOString();
+        this.inMemoryTables.token_blacklist = this.inMemoryTables.token_blacklist.filter(
+          (t) => new Date(t.expires_at) > new Date(now)
+        );
+      }
+      return { rows: [] };
     }
 
     return { rows: [] };

@@ -48,6 +48,8 @@ const ViewLoadingFallback = () => (
   </div>
 );
 
+import { apiClient } from './services/apiClient';
+
 export type AppMode = 'app' | 'landing' | 'superadmin' | 'tracking';
 
 export default function App() {
@@ -55,6 +57,28 @@ export default function App() {
   // Landing Page is the default entry point for public visitors
   const [appMode, setAppMode] = useState<AppMode>('landing');
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+
+  // Session Hydration on reload: validate Bearer token with backend GET /api/v1/auth/me
+  useEffect(() => {
+    const token = apiClient.getToken();
+    if (token) {
+      apiClient.getMe().then((res) => {
+        if (res.success && res.user) {
+          werkosStore.setCurrentUser(res.user);
+          if (res.user.rol === 'superadmin') {
+            setAppMode('superadmin');
+          } else {
+            setAppMode('app');
+          }
+        } else {
+          // Token expired or invalid: clear session
+          apiClient.clearToken();
+          werkosStore.logout();
+          setAppMode('landing');
+        }
+      });
+    }
+  }, []);
 
   // Sidebar responsive & collapse state
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
@@ -467,7 +491,11 @@ export default function App() {
             <span>•</span>
             <button
               type="button"
-              onClick={() => setAppMode('landing')}
+              onClick={() => {
+                apiClient.logout();
+                werkosStore.logout();
+                setAppMode('landing');
+              }}
               className="hover:text-slate-600 transition-colors cursor-pointer"
               title="Cerrar sesión y volver al sitio público"
             >

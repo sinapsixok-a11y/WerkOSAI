@@ -6,7 +6,7 @@ export interface AuthenticatedRequest extends Request {
   empresaId?: string;
 }
 
-export const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+export const requireAuth = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   const clientEmpresaHeader = req.headers['x-empresa-id'] as string;
 

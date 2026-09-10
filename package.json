@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/tests/api.test.ts && tsx src/tests/sync-atomic.test.ts"
+    "test": "tsx src/tests/api.test.ts && tsx src/tests/sync-atomic.test.ts && tsx src/tests/netlify-backend.test.ts",
+    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_create_tables.sql"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -32,6 +33,7 @@
     "react-dom": "^19.0.1",
     "react-is": "^19.2.8",
     "recharts": "^3.10.1",
+    "serverless-http": "^4.0.0",
     "tailwind-merge": "^3.6.0",
     "vite": "^6.2.3"
   },

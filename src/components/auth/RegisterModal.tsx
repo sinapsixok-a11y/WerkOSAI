@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { PlanTierId } from '../../types/werkos';
 import { PLANS_CATALOG } from '../../services/dbSeed';
-import { werkosStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 
 interface RegisterModalProps {
   isOpen: boolean;
@@ -75,29 +75,39 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
         setErrorMsg('Ingresa un correo electrónico válido');
         return;
       }
+      if (!password || password.length < 6) {
+        setErrorMsg('La contraseña debe tener al menos 6 caracteres');
+        return;
+      }
       setStep(3);
     } else if (step === 3) {
       handleFinalSubmit();
     }
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
     setLoading(true);
     setErrorMsg('');
 
     try {
-      const res = werkosStore.registerNewTenant({
+      const res = await apiClient.register({
         nombre_comercial: nombreTaller.trim(),
-        cuit: cuit.trim() || '30-11223344-5',
+        cuit: cuit.trim() || undefined,
         owner_nombre: ownerNombre.trim(),
         owner_email: ownerEmail.trim().toLowerCase(),
+        password: password,
         plan_tier: selectedPlan,
-        telefono: telefono.trim() || '+54 11 4000-0000',
-        ciudad: ciudad.trim() || 'Buenos Aires',
+        telefono: telefono.trim() || undefined,
+        ciudad: ciudad.trim() || undefined,
       });
 
       setLoading(false);
-      onSuccess();
+
+      if (res.success && res.user) {
+        onSuccess();
+      } else {
+        setErrorMsg(res.error || 'Error al crear la cuenta del taller en el servidor');
+      }
     } catch (err: any) {
       setLoading(false);
       setErrorMsg(err?.message || 'Error al crear la cuenta del taller');

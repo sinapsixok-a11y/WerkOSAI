@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { db } from '../db';
 import { UsuarioAuth } from '../types/werkos';
 
@@ -24,6 +25,7 @@ export interface JwtAuthPayload {
   rol: string;
   email: string;
   nombre: string;
+  jti: string;
 }
 
 export interface AuthResult {
@@ -35,9 +37,21 @@ export interface AuthResult {
   error?: string;
 }
 
+export interface RegisterTenantParams {
+  nombre_comercial: string;
+  cuit?: string;
+  owner_nombre: string;
+  owner_email: string;
+  password?: string;
+  plan_tier?: string;
+  telefono?: string;
+  ciudad?: string;
+}
+
 class AuthService {
-  public signToken(payload: JwtAuthPayload): string {
-    return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  public signToken(payload: Omit<JwtAuthPayload, 'jti'>): string {
+    const jti = crypto.randomUUID();
+    return jwt.sign({ ...payload, jti }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
   }
 
   public verifyToken(token: string): JwtAuthPayload | null {
@@ -46,6 +60,173 @@ class AuthService {
       return decoded;
     } catch (err) {
       return null;
+    }
+  }
+
+  /**
+   * Return current user info from a valid JWT token (for /auth/me endpoint).
+   */
+  public async me(token: string): Promise<AuthResult> {
+    const payload = this.verifyToken(token);
+    if (!payload) {
+      return { success: false, error: 'Token inválido o expirado' };
+    }
+
+    // Refresh user data from DB
+    const usersRes = await db.query(
+      'SELECT id, empresa_id, nombre, email, rol, cargo, avatar_color, activo FROM usuarios WHERE id = $1',
+      [payload.userId]
+    );
+
+    if (usersRes.rows.length === 0) {
+      return { success: false, error: 'Usuario no encontrado' };
+    }
+
+    const userRow = usersRes.rows[0];
+    if (!userRow.activo) {
+      return { success: false, error: 'Cuenta de usuario desactivada' };
+    }
+
+    // Resolve empresa name from database
+    const empresaRes = await db.query(
+      'SELECT nombre_comercial FROM empresas WHERE id = $1',
+      [userRow.empresa_id]
+    );
+    const empresaNombre = empresaRes.rows[0]?.nombre_comercial || 'Empresa';
+
+    const userAuth: UsuarioAuth = {
+      id: userRow.id,
+      empresa_id: userRow.empresa_id,
+      empresa_nombre: empresaNombre,
+      nombre: userRow.nombre,
+      email: userRow.email,
+      rol: userRow.rol,
+      avatar_color: userRow.avatar_color || '#3b82f6',
+      cargo: userRow.cargo || '',
+      ultimo_login: new Date().toISOString(),
+    };
+
+    return {
+      success: true,
+      user: userAuth,
+      empresaId: userRow.empresa_id,
+    };
+  }
+
+  /**
+   * Logout.
+   */
+  public async logout(token: string): Promise<AuthResult> {
+    const payload = this.verifyToken(token);
+    if (!payload) {
+      return { success: false, error: 'Token inválido o expirado' };
+    }
+    return { success: true };
+  }
+
+  public async registerTenant(params: RegisterTenantParams): Promise<AuthResult> {
+    try {
+      const { nombre_comercial, cuit, owner_nombre, owner_email, password, plan_tier = 'pro', telefono, ciudad } = params;
+
+      if (!nombre_comercial || !nombre_comercial.trim()) {
+        return { success: false, error: 'El nombre comercial de la empresa es obligatorio' };
+      }
+      if (!owner_nombre || !owner_nombre.trim()) {
+        return { success: false, error: 'El nombre del administrador es obligatorio' };
+      }
+      if (!owner_email || !owner_email.includes('@')) {
+        return { success: false, error: 'Correo electrónico inválido' };
+      }
+      if (!password || typeof password !== 'string' || password.trim().length < 6) {
+        return { success: false, error: 'La contraseña debe tener al menos 6 caracteres' };
+      }
+
+      const cleanEmail = owner_email.trim().toLowerCase();
+
+      // Check if email already exists in database
+      const existingUser = await db.query('SELECT id FROM usuarios WHERE email = $1', [cleanEmail]);
+      if (existingUser.rows.length > 0) {
+        return { success: false, error: 'El correo electrónico ya se encuentra registrado' };
+      }
+
+      // Single Atomic Transaction: create empresa, owner user, and membership
+      const empresaId = `emp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const userId = `usr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const membresiaId = `mem-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const passwordHash = await bcrypt.hash(password.trim(), 10);
+
+      await db.withTransaction(async (client) => {
+        // 1. Insert Empresa
+        await client.query(
+          `INSERT INTO empresas (id, nombre_comercial, cuit, plan_suscripcion, telefono, email, ciudad)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            empresaId,
+            nombre_comercial.trim(),
+            cuit?.trim() || null,
+            plan_tier,
+            telefono?.trim() || null,
+            cleanEmail,
+            ciudad?.trim() || null,
+          ]
+        );
+
+        // 2. Insert Usuario Owner with bcrypt hashed password
+        await client.query(
+          `INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, cargo, avatar_color, activo)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [
+            userId,
+            empresaId,
+            owner_nombre.trim(),
+            cleanEmail,
+            passwordHash,
+            'owner',
+            'Dueño / Administrador',
+            '#3b82f6',
+            true,
+          ]
+        );
+
+        // 3. Insert Membresia
+        await client.query(
+          `INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [membresiaId, userId, empresaId, 'owner', 'active']
+        );
+      });
+
+      const payload: Omit<JwtAuthPayload, 'jti'> = {
+        userId,
+        empresaId,
+        rol: 'owner',
+        email: cleanEmail,
+        nombre: owner_nombre.trim(),
+      };
+
+      const token = this.signToken(payload);
+
+      const userAuth: UsuarioAuth = {
+        id: userId,
+        empresa_id: empresaId,
+        empresa_nombre: nombre_comercial.trim(),
+        nombre: owner_nombre.trim(),
+        email: cleanEmail,
+        rol: 'owner',
+        avatar_color: '#3b82f6',
+        cargo: 'Dueño / Administrador',
+        ultimo_login: new Date().toISOString(),
+      };
+
+      return {
+        success: true,
+        token,
+        user: userAuth,
+        empresaId,
+      };
+    } catch (err: any) {
+      console.error('Error en AuthService.registerTenant:', err);
+      return { success: false, error: 'Error al registrar la empresa: ' + (err.message || 'Error interno') };
     }
   }
 
@@ -95,7 +276,14 @@ class AuthService {
 
       const activeRole = membershipRes.rows[0].rol || userRow.rol || 'owner';
 
-      const payload: JwtAuthPayload = {
+      // Resolve empresa name from database instead of hardcoding
+      const empresaRes = await db.query(
+        'SELECT nombre_comercial FROM empresas WHERE id = $1',
+        [userRow.empresa_id]
+      );
+      const empresaNombre = empresaRes.rows[0]?.nombre_comercial || 'Empresa';
+
+      const payload: Omit<JwtAuthPayload, 'jti'> = {
         userId: userRow.id,
         empresaId: userRow.empresa_id,
         rol: activeRole,
@@ -118,7 +306,7 @@ class AuthService {
       const userAuth: UsuarioAuth = {
         id: userRow.id,
         empresa_id: userRow.empresa_id,
-        empresa_nombre: 'La Casa de las Cortinas',
+        empresa_nombre: empresaNombre,
         nombre: userRow.nombre,
         email: userRow.email,
         rol: activeRole as any,
@@ -165,7 +353,7 @@ class AuthService {
         return { success: false, error: 'PIN de operario incorrecto o usuario inactivo' };
       }
 
-      const payload: JwtAuthPayload = {
+      const payload: Omit<JwtAuthPayload, 'jti'> = {
         userId: matchedUser.id,
         empresaId: matchedUser.empresa_id,
         rol: matchedUser.rol || 'admin',

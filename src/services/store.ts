@@ -110,6 +110,7 @@ import {
   INITIAL_REGISTROS_FICHADAS,
 } from './dbSeed';
 import { pushNotificationService } from './pushNotificationService';
+import { apiClient } from './apiClient';
 import {
   SubscriptionModule,
   isModuleActive,
@@ -451,10 +452,34 @@ class WerkosStore {
     return this.state.currentUser;
   }
 
+  public async syncWithBackend(empresaId: string) {
+    try {
+      const [contactos, presupuestos, pedidos] = await Promise.all([
+        apiClient.getContactos(empresaId),
+        apiClient.getPresupuestos(empresaId),
+        apiClient.getPedidos(empresaId),
+      ]);
+
+      if (contactos && contactos.length > 0) {
+        this.state.contactos = contactos;
+      }
+      if (presupuestos && presupuestos.length > 0) {
+        this.state.presupuestos = presupuestos;
+      }
+      if (pedidos && pedidos.length > 0) {
+        this.state.pedidos = pedidos;
+      }
+      this.notify();
+    } catch (err) {
+      console.warn('Error al sincronizar datos comerciales con el backend:', err);
+    }
+  }
+
   public setCurrentUser(user: UsuarioAuth | null) {
     this.state.currentUser = user;
     if (user && user.rol !== 'superadmin' && user.empresa_id) {
       this.switchTenant(user.empresa_id);
+      this.syncWithBackend(user.empresa_id);
     }
     this.notify();
   }
@@ -2799,6 +2824,10 @@ class WerkosStore {
     this.state.pedidos.unshift(newPedido);
     this.state.items.push(...newItems);
 
+    apiClient.createPedido(newPedido, this.state.empresa.id).catch((err) => {
+      console.warn('Error al persistir pedido en backend:', err);
+    });
+
     this.logAudit(
       newPedidoId,
       operario,
@@ -2870,6 +2899,10 @@ class WerkosStore {
     };
 
     this.state.contactos.unshift(newContacto);
+
+    apiClient.createContacto(newContacto, this.state.empresa.id).catch((err) => {
+      console.warn('Error al persistir contacto en backend:', err);
+    });
 
     // Trigger notification if configured
     this.addNotificacion(
@@ -3288,6 +3321,11 @@ class WerkosStore {
 
     if (!this.state.presupuestos) this.state.presupuestos = [];
     this.state.presupuestos.unshift(nuevo);
+
+    apiClient.createPresupuesto(nuevo, this.state.empresa.id).catch((err) => {
+      console.warn('Error al persistir cotización en backend:', err);
+    });
+
     this.notify();
     return nuevo;
   }
@@ -3548,6 +3586,14 @@ class WerkosStore {
 
     this.state.pedidos.unshift(nuevoPedido);
     this.state.items.unshift(...nuevosItems);
+
+    apiClient.createPedido(nuevoPedido, this.state.empresa.id).catch((err) => {
+      console.warn('Error al persistir pedido en backend:', err);
+    });
+
+    apiClient.convertirPresupuestoAPedido(presupuestoId, this.state.empresa.id).catch((err) => {
+      console.warn('Error al marcar cotización convertida en backend:', err);
+    });
 
     // 5. ACTUALIZAR ESTADO DE LA COTIZACIÓN A ACEPTADO
     cotizacion.estado = 'aceptado';

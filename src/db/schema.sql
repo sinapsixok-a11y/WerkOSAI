@@ -115,8 +115,14 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS token_blacklist (
+  jti VARCHAR(128) PRIMARY KEY,
+  expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_usuarios_empresa ON usuarios(empresa_id);
 CREATE INDEX IF NOT EXISTS idx_contactos_empresa ON contactos(empresa_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_empresa ON pedidos(empresa_id);
 CREATE INDEX IF NOT EXISTS idx_pedido_items_pedido ON pedido_items(pedido_id);
 CREATE INDEX IF NOT EXISTS idx_sync_events_empresa ON sync_events(empresa_id, sync_event_id);
+CREATE INDEX IF NOT EXISTS idx_token_blacklist_expires ON token_blacklist(expires_at);

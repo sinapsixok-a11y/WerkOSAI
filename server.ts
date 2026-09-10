@@ -12,129 +12,141 @@ import { syncService } from './src/services/syncService';
 import { storageService } from './src/services/storageService';
 import { auditService } from './src/services/auditService';
 import { workshopService } from './src/services/workshopService';
+import { quoteService } from './src/services/quoteService';
 
 dotenv.config();
 
-async function startServer() {
-  await db.init();
-  const app = express();
-  const PORT = 3000;
+export const app = express();
 
-  app.use(express.json({ limit: '50mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Netlify Functions path normalization middleware
+app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (req.url.startsWith('/.netlify/functions/api')) {
+    req.url = req.url.replace('/.netlify/functions/api', '/api');
+  } else if (req.url.startsWith('/.netlify/functions/auth')) {
+    req.url = req.url.replace('/.netlify/functions/auth', '/api/v1/auth');
+  } else if (req.url.startsWith('/.netlify/functions/sync')) {
+    req.url = req.url.replace('/.netlify/functions/sync', '/api/v1/sync');
+  } else if (req.url.startsWith('/.netlify/functions/measure-room')) {
+    req.url = req.url.replace('/.netlify/functions/measure-room', '/api/ai/measure-room');
+  }
+  next();
+});
 
-  // Lazy Gemini client helper
-  const getAI = () => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return null;
-    return new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build',
-        },
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Lazy Gemini client helper
+const getAI = () => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
       },
-    });
-  };
-
-  // Simple In-Memory Rate Limiter Middleware for AI requests (Max 30 requests per minute per IP)
-  const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
-  const aiRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const windowMs = 60 * 1000;
-    const maxRequests = 30;
-
-    const record = rateLimitMap.get(ip);
-    if (!record || now > record.resetTime) {
-      rateLimitMap.set(ip, { count: 1, resetTime: now + windowMs });
-      return next();
-    }
-
-    if (record.count >= maxRequests) {
-      return res.status(429).json({
-        error: 'Límite de solicitudes de visión AI alcanzado. Por favor, espere un momento antes de volver a intentar.',
-      });
-    }
-
-    record.count += 1;
-    next();
-  };
-
-  // Auth Rate Limiter Middleware against brute-force attacks (Max 10 requests per minute per IP)
-  const authRateMap = new Map<string, { count: number; resetTime: number }>();
-  const authRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const now = Date.now();
-    const windowMs = 60 * 1000;
-    const maxRequests = 10;
-
-    const record = authRateMap.get(ip);
-    if (!record || now > record.resetTime) {
-      authRateMap.set(ip, { count: 1, resetTime: now + windowMs });
-      return next();
-    }
-
-    if (record.count >= maxRequests) {
-      return res.status(429).json({
-        success: false,
-        error: 'Demasiados intentos de autenticación. Por favor, intente de nuevo en 1 minuto.',
-      });
-    }
-
-    record.count += 1;
-    next();
-  };
-
-  // Health check
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', time: new Date().toISOString() });
+    },
   });
+};
 
-  // AI Room & Window Vision Measurement Endpoint
-  app.post('/api/ai/measure-room', aiRateLimiter, async (req, res) => {
-    try {
-      const { imageBase64, mimeType = 'image/jpeg', ambienteNombre, productoSugerido, laserAnchor } = req.body;
+// Simple In-Memory Rate Limiter Middleware for AI requests (Max 30 requests per minute per IP)
+const rateLimitMap = new Map<string, { count: number; resetTime: number }>();
+const aiRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 60 * 1000;
+  const maxRequests = 30;
 
-      if (!imageBase64 || typeof imageBase64 !== 'string') {
-        return res.status(400).json({ error: 'Falta la imagen codificada en Base64' });
-      }
+  const record = rateLimitMap.get(ip);
+  if (!record || now > record.resetTime) {
+    rateLimitMap.set(ip, { count: 1, resetTime: now + windowMs });
+    return next();
+  }
 
-      if (imageBase64.length > 25 * 1024 * 1024) {
-        return res.status(413).json({ error: 'La imagen excede el límite máximo permitido de 15MB.' });
-      }
+  if (record.count >= maxRequests) {
+    return res.status(429).json({
+      error: 'Límite de solicitudes de visión AI alcanzado. Por favor, espere un momento antes de volver a intentar.',
+    });
+  }
 
-      const validMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic'];
-      const sanitizedMime = validMimes.includes(mimeType.toLowerCase()) ? mimeType.toLowerCase() : 'image/jpeg';
+  record.count += 1;
+  next();
+};
 
-      // Clean base64 string
-      const base64Data = imageBase64.replace(/^data:image\/[a-z0-9+]+;base64,/, '');
+// Auth Rate Limiter Middleware against brute-force attacks (Max 10 requests per minute per IP)
+const authRateMap = new Map<string, { count: number; resetTime: number }>();
+const authRateLimiter = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const windowMs = 60 * 1000;
+  const maxRequests = 10;
 
-      // Check if API key is provided
-      if (!process.env.GEMINI_API_KEY) {
-        return res.status(503).json({
-          error: 'Medición automática por visión IA no disponible (Sin clave API configurada). Utilice la entrada manual de cotas o medidor láser.',
-          medicion_automatica_disponible: false,
-          tipo_ambiente_detectado: ambienteNombre || 'Ambiente no determinado',
-          tipo_abertura_detectada: 'Relevamiento Manual Requerido',
-          confianza: 0,
-          requiere_validacion_humana: true,
-          ancho_estimado_mm: laserAnchor?.dimension === 'ancho' ? laserAnchor.valor_mm : 0,
-          alto_estimado_mm: laserAnchor?.dimension === 'alto' ? laserAnchor.valor_mm : 0,
-          distancia_izquierda_mocheta_mm: 0,
-          distancia_derecha_mocheta_mm: 0,
-          distancia_techo_dintel_mm: 0,
-          distancia_piso_antepecho_mm: 0,
-          observaciones_obstaculos: [
-            'Medición IA no disponible. Realice el relevamiento técnico manual o mediante distanciómetro láser.',
-          ],
-          obstaculos_detectados: [],
-          puntos_clave: [],
-          segmentos_sugeridos: [],
-        });
-      }
+  const record = authRateMap.get(ip);
+  if (!record || now > record.resetTime) {
+    authRateMap.set(ip, { count: 1, resetTime: now + windowMs });
+    return next();
+  }
 
-      const prompt = `Eres el asistente experto de visión computacional y relevamiento arquitectónico para WerkOS (La Casa de las Cortinas).
+  if (record.count >= maxRequests) {
+    return res.status(429).json({
+      success: false,
+      error: 'Demasiados intentos de autenticación. Por favor, intente de nuevo en 1 minuto.',
+    });
+  }
+
+  record.count += 1;
+  next();
+};
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', time: new Date().toISOString() });
+});
+
+// AI Room & Window Vision Measurement Endpoint
+app.post('/api/ai/measure-room', aiRateLimiter, async (req, res) => {
+  try {
+    const { imageBase64, mimeType = 'image/jpeg', ambienteNombre, productoSugerido, laserAnchor } = req.body;
+
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+      return res.status(400).json({ error: 'Falta la imagen codificada en Base64' });
+    }
+
+    if (imageBase64.length > 25 * 1024 * 1024) {
+      return res.status(413).json({ error: 'La imagen excede el límite máximo permitido de 15MB.' });
+    }
+
+    const validMimes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic'];
+    const sanitizedMime = validMimes.includes(mimeType.toLowerCase()) ? mimeType.toLowerCase() : 'image/jpeg';
+
+    // Clean base64 string
+    const base64Data = imageBase64.replace(/^data:image\/[a-z0-9+]+;base64,/, '');
+
+    // Check if API key is provided
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        error: 'Medición automática por visión IA no disponible (Sin clave API configurada). Utilice la entrada manual de cotas o medidor láser.',
+        medicion_automatica_disponible: false,
+        tipo_ambiente_detectado: ambienteNombre || 'Ambiente no determinado',
+        tipo_abertura_detectada: 'Relevamiento Manual Requerido',
+        confianza: 0,
+        requiere_validacion_humana: true,
+        ancho_estimado_mm: laserAnchor?.dimension === 'ancho' ? laserAnchor.valor_mm : 0,
+        alto_estimado_mm: laserAnchor?.dimension === 'alto' ? laserAnchor.valor_mm : 0,
+        distancia_izquierda_mocheta_mm: 0,
+        distancia_derecha_mocheta_mm: 0,
+        distancia_techo_dintel_mm: 0,
+        distancia_piso_antepecho_mm: 0,
+        observaciones_obstaculos: [
+          'Medición IA no disponible. Realice el relevamiento técnico manual o mediante distanciómetro láser.',
+        ],
+        obstaculos_detectados: [],
+        puntos_clave: [],
+        segmentos_sugeridos: [],
+      });
+    }
+
+    const prompt = `Eres el asistente experto de visión computacional y relevamiento arquitectónico para WerkOS (La Casa de las Cortinas).
 El operario técnico o vendedor acaba de llegar a la obra o casa del cliente con su tablet/móvil y tomó una fotografía de una pared con una o varias aberturas (ventanas, ventanales, puertas balcón).
 
 Contexto del ambiente: ${ambienteNombre || 'Ambiente residencial / obra'}.
@@ -167,388 +179,468 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
    - Sugiere si instalar Dentro de Vano o Fuera de Vano.
    - Cantidad exacta de milímetros a adicionar a los costados y arriba para evitar filtraciones de luz.`;
 
-      const ai = getAI();
-      if (!ai) {
-        throw new Error('Gemini API client no disponible');
-      }
+    const ai = getAI();
+    if (!ai) {
+      throw new Error('Gemini API client no disponible');
+    }
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.7-flash',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                data: base64Data,
-                mimeType: sanitizedMime,
-              },
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.7-flash',
+      contents: {
+        parts: [
+          {
+            inlineData: {
+              data: base64Data,
+              mimeType: sanitizedMime,
             },
-            {
-              text: prompt,
+          },
+          {
+            text: prompt,
+          },
+        ],
+      },
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            tipo_ambiente_detectado: { type: Type.STRING, description: 'Ej: Living Comedor, Dormitorio Principal, Cocina, Galería' },
+            tipo_abertura_detectada: { type: Type.STRING, description: 'Ej: Ventanal Corredizo 2 Hojas, Paño Fijo, Puerta Balcón' },
+            recomendacion_producto: { type: Type.STRING, description: 'Producto de cortinería o toldo sugerido' },
+            recomendacion_sistema: { type: Type.STRING, description: 'Recomendación de instalación y fijación' },
+            ancho_estimado_mm: { type: Type.NUMBER, description: 'Ancho total del vano en milímetros' },
+            alto_estimado_mm: { type: Type.NUMBER, description: 'Alto total del vano en milímetros' },
+            distancia_izquierda_mocheta_mm: { type: Type.NUMBER, description: 'Distancia de abertura a pared/esquina izquierda en mm' },
+            distancia_derecha_mocheta_mm: { type: Type.NUMBER, description: 'Distancia de abertura a pared/esquina derecha en mm' },
+            distancia_techo_dintel_mm: { type: Type.NUMBER, description: 'Distancia de abertura al techo en mm' },
+            distancia_piso_antepecho_mm: { type: Type.NUMBER, description: 'Distancia de abertura al piso en mm' },
+            ancho_pared_total_mm: { type: Type.NUMBER, description: 'Ancho total de la pared en mm' },
+            alto_pared_total_mm: { type: Type.NUMBER, description: 'Alto total de la pared en mm' },
+            posicion_abertura_en_pared: {
+              type: Type.STRING,
+              description: 'centrada | desplazada_izquierda | desplazada_derecha | de_piso_a_techo | rinconera',
             },
-          ],
-        },
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              tipo_ambiente_detectado: { type: Type.STRING, description: 'Ej: Living Comedor, Dormitorio Principal, Cocina, Galería' },
-              tipo_abertura_detectada: { type: Type.STRING, description: 'Ej: Ventanal Corredizo 2 Hojas, Paño Fijo, Puerta Balcón' },
-              recomendacion_producto: { type: Type.STRING, description: 'Producto de cortinería o toldo sugerido' },
-              recomendacion_sistema: { type: Type.STRING, description: 'Recomendación de instalación y fijación' },
-              ancho_estimado_mm: { type: Type.NUMBER, description: 'Ancho total del vano en milímetros' },
-              alto_estimado_mm: { type: Type.NUMBER, description: 'Alto total del vano en milímetros' },
-              distancia_izquierda_mocheta_mm: { type: Type.NUMBER, description: 'Distancia de abertura a pared/esquina izquierda en mm' },
-              distancia_derecha_mocheta_mm: { type: Type.NUMBER, description: 'Distancia de abertura a pared/esquina derecha en mm' },
-              distancia_techo_dintel_mm: { type: Type.NUMBER, description: 'Distancia de abertura al techo en mm' },
-              distancia_piso_antepecho_mm: { type: Type.NUMBER, description: 'Distancia de abertura al piso en mm' },
-              ancho_pared_total_mm: { type: Type.NUMBER, description: 'Ancho total de la pared en mm' },
-              alto_pared_total_mm: { type: Type.NUMBER, description: 'Alto total de la pared en mm' },
-              posicion_abertura_en_pared: {
-                type: Type.STRING,
-                description: 'centrada | desplazada_izquierda | desplazada_derecha | de_piso_a_techo | rinconera',
+            espacio_suficiente_instalacion: { type: Type.BOOLEAN },
+            mermas_o_adiciones_sugeridas: {
+              type: Type.OBJECT,
+              properties: {
+                ancho_adicion_mm: { type: Type.NUMBER },
+                alto_adicion_mm: { type: Type.NUMBER },
+                motivo: { type: Type.STRING },
               },
-              espacio_suficiente_instalacion: { type: Type.BOOLEAN },
-              mermas_o_adiciones_sugeridas: {
+              required: ['ancho_adicion_mm', 'alto_adicion_mm', 'motivo'],
+            },
+            confianza: { type: Type.NUMBER, description: 'Nivel de confianza de 0 a 1' },
+            observaciones_obstaculos: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Lista de obstáculos detectados (manijas, aires, taparrollos, zócalos)',
+            },
+            puntos_clave: {
+              type: Type.ARRAY,
+              items: {
                 type: Type.OBJECT,
                 properties: {
-                  ancho_adicion_mm: { type: Type.NUMBER },
-                  alto_adicion_mm: { type: Type.NUMBER },
-                  motivo: { type: Type.STRING },
+                  nombre: { type: Type.STRING },
+                  x: { type: Type.NUMBER, description: 'Porcentaje X de 0 a 100' },
+                  y: { type: Type.NUMBER, description: 'Porcentaje Y de 0 a 100' },
+                  descripcion: { type: Type.STRING },
                 },
-                required: ['ancho_adicion_mm', 'alto_adicion_mm', 'motivo'],
-              },
-              confianza: { type: Type.NUMBER, description: 'Nivel de confianza de 0 a 1' },
-              observaciones_obstaculos: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-                description: 'Lista de obstáculos detectados (manijas, aires, taparrollos, zócalos)',
-              },
-              puntos_clave: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    nombre: { type: Type.STRING },
-                    x: { type: Type.NUMBER, description: 'Porcentaje X de 0 a 100' },
-                    y: { type: Type.NUMBER, description: 'Porcentaje Y de 0 a 100' },
-                    descripcion: { type: Type.STRING },
-                  },
-                  required: ['nombre', 'x', 'y'],
-                },
-              },
-              segmentos_sugeridos: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: { type: Type.STRING },
-                    tipo: { type: Type.STRING, description: 'ancho_vano | alto_vano | mocheta_izq | mocheta_der | dintel_techo | antepecho_piso | taparrollo | pared_total' },
-                    etiqueta: { type: Type.STRING },
-                    valor_mm: { type: Type.NUMBER },
-                    color: { type: Type.STRING },
-                    confianza_ai: { type: Type.NUMBER },
-                    origen: { type: Type.STRING },
-                    p1: {
-                      type: Type.OBJECT,
-                      properties: {
-                        x: { type: Type.NUMBER },
-                        y: { type: Type.NUMBER },
-                        label: { type: Type.STRING },
-                      },
-                      required: ['x', 'y'],
-                    },
-                    p2: {
-                      type: Type.OBJECT,
-                      properties: {
-                        x: { type: Type.NUMBER },
-                        y: { type: Type.NUMBER },
-                        label: { type: Type.STRING },
-                      },
-                      required: ['x', 'y'],
-                    },
-                  },
-                  required: ['tipo', 'etiqueta', 'valor_mm', 'p1', 'p2'],
-                },
+                required: ['nombre', 'x', 'y'],
               },
             },
-            required: ['tipo_ambiente_detectado', 'tipo_abertura_detectada', 'ancho_estimado_mm', 'alto_estimado_mm', 'segmentos_sugeridos'],
+            segmentos_sugeridos: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  id: { type: Type.STRING },
+                  tipo: { type: Type.STRING, description: 'ancho_vano | alto_vano | mocheta_izq | mocheta_der | dintel_techo | antepecho_piso | taparrollo | pared_total' },
+                  etiqueta: { type: Type.STRING },
+                  valor_mm: { type: Type.NUMBER },
+                  color: { type: Type.STRING },
+                  confianza_ai: { type: Type.NUMBER },
+                  origen: { type: Type.STRING },
+                  p1: {
+                    type: Type.OBJECT,
+                    properties: {
+                      x: { type: Type.NUMBER },
+                      y: { type: Type.NUMBER },
+                      label: { type: Type.STRING },
+                    },
+                    required: ['x', 'y'],
+                  },
+                  p2: {
+                    type: Type.OBJECT,
+                    properties: {
+                      x: { type: Type.NUMBER },
+                      y: { type: Type.NUMBER },
+                      label: { type: Type.STRING },
+                    },
+                    required: ['x', 'y'],
+                  },
+                },
+                required: ['tipo', 'etiqueta', 'valor_mm', 'p1', 'p2'],
+              },
+            },
           },
+          required: ['tipo_ambiente_detectado', 'tipo_abertura_detectada', 'ancho_estimado_mm', 'alto_estimado_mm', 'segmentos_sugeridos'],
         },
-      });
+      },
+    });
 
-      const responseText = response.text || '{}';
-      const parsedData = JSON.parse(responseText);
+    const responseText = response.text || '{}';
+    const parsedData = JSON.parse(responseText);
 
-      // Ensure segment IDs and origins
-      if (Array.isArray(parsedData.segmentos_sugeridos)) {
-        parsedData.segmentos_sugeridos = parsedData.segmentos_sugeridos.map((seg: any, idx: number) => ({
-          ...seg,
-          id: seg.id || `seg-ai-${Date.now()}-${idx}`,
-          origen: 'ia_vision',
-          color: seg.color || (seg.tipo === 'ancho_vano' ? '#e11d48' : seg.tipo === 'alto_vano' ? '#0284c7' : '#16a34a'),
-        }));
-      }
-
-      res.json(parsedData);
-    } catch (err: any) {
-      console.error('Error in /api/ai/measure-room:', err);
-      // Send safe fallback rather than crashing
-      res.status(500).json({
-        error: 'Error al procesar visión AI de la imagen: ' + (err.message || 'Error desconocido'),
-      });
+    // Ensure segment IDs and origins
+    if (Array.isArray(parsedData.segmentos_sugeridos)) {
+      parsedData.segmentos_sugeridos = parsedData.segmentos_sugeridos.map((seg: any, idx: number) => ({
+        ...seg,
+        id: seg.id || `seg-ai-${Date.now()}-${idx}`,
+        origen: 'ia_vision',
+        color: seg.color || (seg.tipo === 'ancho_vano' ? '#e11d48' : seg.tipo === 'alto_vano' ? '#0284c7' : '#16a34a'),
+      }));
     }
-  });
 
-  // =========================================================================
-  // HIKVISION ISAPI & ZKTECO ACCESS CONTROL WEBHOOK LISTENER
-  // =========================================================================
-  app.post('/api/access-control/hikvision-event', (req, res) => {
-    try {
-      const payload = req.body;
-      const eventNotification = payload?.AccessControllerEvent || payload;
-      const employeeNo = eventNotification?.employeeNoString || 'op-002';
-      const verifyMode = eventNotification?.currentVerifyMode || 'face';
-      const attendance = eventNotification?.attendanceStatus || 'checkIn';
+    res.json(parsedData);
+  } catch (err: any) {
+    console.error('Error in /api/ai/measure-room:', err);
+    // Send safe fallback rather than crashing
+    res.status(500).json({
+      error: 'Error al procesar visión AI de la imagen: ' + (err.message || 'Error desconocido'),
+    });
+  }
+});
 
-      console.log(`[Hikvision ISAPI Event Received] Operario: ${employeeNo} | Modo: ${verifyMode} | Status: ${attendance}`);
+// =========================================================================
+// HIKVISION ISAPI & ZKTECO ACCESS CONTROL WEBHOOK LISTENER
+// =========================================================================
+app.post('/api/access-control/hikvision-event', (req, res) => {
+  try {
+    const payload = req.body;
+    const eventNotification = payload?.AccessControllerEvent || payload;
+    const employeeNo = eventNotification?.employeeNoString || 'op-002';
+    const verifyMode = eventNotification?.currentVerifyMode || 'face';
+    const attendance = eventNotification?.attendanceStatus || 'checkIn';
 
-      // Return Hikvision ISAPI compliant standard response
-      if (req.headers['content-type']?.includes('xml')) {
-        res.set('Content-Type', 'application/xml');
-        return res.send(`<?xml version="1.0" encoding="UTF-8"?>
+    console.log(`[Hikvision ISAPI Event Received] Operario: ${employeeNo} | Modo: ${verifyMode} | Status: ${attendance}`);
+
+    // Return Hikvision ISAPI compliant standard response
+    if (req.headers['content-type']?.includes('xml')) {
+      res.set('Content-Type', 'application/xml');
+      return res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <ResponseStatus version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema">
   <requestURL>/ISAPI/Event/notification/alertStream</requestURL>
   <statusCode>1</statusCode>
   <statusString>OK</statusString>
   <subStatusCode>ok</subStatusCode>
 </ResponseStatus>`);
-      }
-
-      res.json({
-        status: 'success',
-        message: 'Evento ISAPI procesado correctamente',
-        employeeNo,
-        verifyMode,
-        attendance,
-        timestamp: new Date().toISOString(),
-      });
-    } catch (err: any) {
-      console.error('Error procesando evento Hikvision ISAPI:', err);
-      res.status(500).json({ status: 'error', message: err.message });
     }
-  });
 
-  app.post('/api/access-control/ping-device', (req, res) => {
-    const { dispositivoId } = req.body;
-    // Simulate ISAPI heartbeat /ISAPI/System/status
     res.json({
-      dispositivoId,
-      status: 'online',
-      latencyMs: Math.floor(9 + Math.random() * 8),
+      status: 'success',
+      message: 'Evento ISAPI procesado correctamente',
+      employeeNo,
+      verifyMode,
+      attendance,
       timestamp: new Date().toISOString(),
-      protocolo: 'ISAPI 2.0',
     });
+  } catch (err: any) {
+    console.error('Error procesando evento Hikvision ISAPI:', err);
+    res.status(500).json({ status: 'error', message: err.message });
+  }
+});
+
+app.post('/api/access-control/ping-device', (req, res) => {
+  const { dispositivoId } = req.body;
+  // Simulate ISAPI heartbeat /ISAPI/System/status
+  res.json({
+    dispositivoId,
+    status: 'online',
+    latencyMs: Math.floor(9 + Math.random() * 8),
+    timestamp: new Date().toISOString(),
+    protocolo: 'ISAPI 2.0',
+  });
+});
+
+// =========================================================================
+// WERKOS SAAS API V1 - AUTHENTICATION, MULTITENANT & OFFLINE SYNC
+// =========================================================================
+
+// Auth: Email & Password
+app.post('/api/v1/auth/login', authRateLimiter, async (req, res) => {
+  const { email, password } = req.body;
+  const result = await authService.loginWithEmail(email, password);
+  if (!result.success) {
+    return res.status(401).json(result);
+  }
+  res.json(result);
+});
+
+// Auth: Current User Info (from JWT)
+app.get('/api/v1/auth/me', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ success: false, error: 'Token requerido' });
+  }
+  const token = authHeader.substring(7);
+  const result = await authService.me(token);
+  if (!result.success) {
+    return res.status(401).json(result);
+  }
+  res.json(result);
+});
+
+// Auth: Logout (Token Revocation via Blacklist)
+app.post('/api/v1/auth/logout', async (req, res) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ success: false, error: 'Token Bearer requerido' });
+  }
+  const token = authHeader.substring(7);
+  const result = await authService.logout(token);
+  if (!result.success) {
+    return res.status(401).json(result);
+  }
+  res.json({ success: true, message: 'Sesión cerrada correctamente' });
+});
+
+// Auth: Operator PIN
+app.post('/api/v1/auth/login-pin', authRateLimiter, async (req, res) => {
+  const { pinCode, empresaId = 'emp-001' } = req.body;
+  const result = await authService.loginWithPin(pinCode, empresaId);
+  if (!result.success) {
+    return res.status(401).json(result);
+  }
+  res.json(result);
+});
+
+// Auth: Self-Service Tenant & Owner Registration
+app.post('/api/v1/auth/register', authRateLimiter, async (req, res) => {
+  const { nombre_comercial, cuit, owner_nombre, owner_email, password, plan_tier, telefono, ciudad } = req.body;
+  const result = await authService.registerTenant({
+    nombre_comercial,
+    cuit,
+    owner_nombre,
+    owner_email,
+    password,
+    plan_tier,
+    telefono,
+    ciudad,
   });
 
-  // =========================================================================
-  // WERKOS SAAS API V1 - AUTHENTICATION, MULTITENANT & OFFLINE SYNC
-  // =========================================================================
+  if (!result.success) {
+    const status = result.error?.includes('ya se encuentra registrado') ? 409 : 400;
+    return res.status(status).json(result);
+  }
+  res.status(201).json(result);
+});
 
-  // =========================================================================
-  // WERKOS SAAS API V1 - AUTHENTICATION, MULTITENANT & OFFLINE SYNC
-  // =========================================================================
-
-  // Auth: Email & Password
-  app.post('/api/v1/auth/login', authRateLimiter, async (req, res) => {
-    const { email, password } = req.body;
-    const result = await authService.loginWithEmail(email, password);
-    if (!result.success) {
-      return res.status(401).json(result);
-    }
-    res.json(result);
+// Multitenant Orders API
+app.get('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const pedidos = await orderService.getPedidos(empresaId);
+  res.json({
+    success: true,
+    empresaId,
+    timestamp: new Date().toISOString(),
+    pedidos,
   });
+});
 
-  // Auth: Operator PIN
-  app.post('/api/v1/auth/login-pin', authRateLimiter, async (req, res) => {
-    const { pinCode, empresaId = 'emp-001' } = req.body;
-    const result = await authService.loginWithPin(pinCode, empresaId);
-    if (!result.success) {
-      return res.status(401).json(result);
-    }
-    res.json(result);
+app.post('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const pedidoData = req.body;
+  const result = await orderService.createPedido(pedidoData, empresaId);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  res.status(201).json(result);
+});
+
+// Multitenant Contacts API
+app.get('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const contactos = await contactService.getContactos(empresaId);
+  res.json({
+    success: true,
+    empresaId,
+    contactos,
   });
+});
 
-  // Multitenant Orders API
-  app.get('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) => {
+app.post('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const contactoData = req.body;
+  const result = await contactService.createContacto(contactoData, empresaId);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  res.status(201).json(result);
+});
+
+// Multitenant Quotes (Presupuestos) API
+app.get('/api/v1/presupuestos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const presupuestos = await quoteService.getPresupuestos(empresaId);
+  res.json({
+    success: true,
+    empresaId,
+    presupuestos,
+  });
+});
+
+app.post('/api/v1/presupuestos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const presupuestoData = req.body;
+  const result = await quoteService.createPresupuesto(presupuestoData, empresaId);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  res.status(201).json(result);
+});
+
+app.post('/api/v1/presupuestos/:id/convertir', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const presupuestoId = req.params.id;
+  const result = await quoteService.convertirAPedido(presupuestoId, empresaId);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  res.json(result);
+});
+
+// Offline Sync Engine Push (Mobile Field App -> Server)
+app.post('/api/v1/sync/push', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
     const empresaId = req.empresaId!;
-    const pedidos = await orderService.getPedidos(empresaId);
+    const userId = req.user?.userId || 'op-001';
+    const { items = [] } = req.body;
+
+    if (!Array.isArray(items)) {
+      return res.status(400).json({ success: false, error: 'Lista de items inválida' });
+    }
+
+    const result = await syncService.processPushItems(items, empresaId, userId);
+    console.log(`[Offline Sync Push] Tenant: ${empresaId} | Procesados ${result.processedCount} elementos de la cola offline de forma idempotente.`);
+    res.json(result);
+  } catch (err: any) {
+    console.error('Error al procesar cola de sincronización offline:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Offline Sync Engine Pull (Server -> Mobile Field App)
+app.get('/api/v1/sync/pull', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const sinceTime = req.query.since as string | undefined;
+  const result = await syncService.pullUpdates(empresaId, sinceTime);
+  res.json(result);
+});
+
+// =========================================================================
+// STORAGE SERVICE API
+// =========================================================================
+app.post('/api/v1/storage/upload', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const empresaId = req.empresaId!;
+    const { base64Data, filenamePrefix = 'obra', mimeType = 'image/jpeg' } = req.body;
+
+    if (!base64Data) {
+      return res.status(400).json({ success: false, error: 'base64Data requerido' });
+    }
+
+    const metadata = await storageService.saveBase64Image(base64Data, empresaId, filenamePrefix, mimeType);
+    res.status(201).json({ success: true, metadata });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/v1/storage/files/:empresaId/:filename', (req, res) => {
+  const { empresaId, filename } = req.params;
+  const filePath = storageService.getFilePath(empresaId, filename);
+  if (!filePath) {
+    return res.status(404).json({ error: 'Archivo no encontrado' });
+  }
+  res.sendFile(filePath);
+});
+
+// =========================================================================
+// OBSERVABILITY & AUDIT LOGS
+// =========================================================================
+app.get('/api/v1/system/health', (req, res) => {
+  res.json(auditService.getHealth());
+});
+
+app.get('/api/v1/system/audit-logs', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const limit = Number(req.query.limit || 50);
+  const logs = await auditService.getLogs(empresaId, limit);
+  res.json({ success: true, empresaId, logs });
+});
+
+// =========================================================================
+// WORKSHOP & NESTING CUT OPTIMIZATION ENGINE
+// =========================================================================
+app.post('/api/v1/taller/nesting-corte', requireAuth, (req: AuthenticatedRequest, res) => {
+  const { items = [], anchoRolloMm = 2500 } = req.body;
+  const result = workshopService.calculateNesting(items, anchoRolloMm);
+  res.json({ success: true, nesting: result });
+});
+
+app.get('/api/v1/taller/hoja-taller/:pedidoId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const pedidoId = req.params.pedidoId;
+  const result = await workshopService.getHojaTaller(pedidoId, empresaId);
+  res.json(result);
+});
+
+// =========================================================================
+// REMITO FIRMADO CIERRE EN OBRA
+// =========================================================================
+app.post('/api/v1/pedidos/:id/remito-firmado', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const empresaId = req.empresaId!;
+    const pedidoId = req.params.id;
+    const { remitoFirmado } = req.body;
+
+    if (!remitoFirmado || !remitoFirmado.firma_base64) {
+      return res.status(400).json({ success: false, error: 'Firma digital de remito requerida' });
+    }
+
+    const savedFile = await storageService.saveBase64Image(
+      remitoFirmado.firma_base64,
+      empresaId,
+      `remito_firma_${pedidoId}`,
+      'image/png'
+    );
+
+    await auditService.logEvent(empresaId, req.user?.userId || 'op-001', 'REMITO_FIRMADO', 'pedido', pedidoId, {
+      numero_remito: remitoFirmado.numero_remito,
+      firmado_por: remitoFirmado.firmado_por,
+      saldo_abonado: remitoFirmado.saldo_abonado,
+      firma_url: savedFile.url,
+    });
+
     res.json({
       success: true,
-      empresaId,
-      timestamp: new Date().toISOString(),
-      pedidos,
-    });
-  });
-
-  app.post('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const empresaId = req.empresaId!;
-    const pedidoData = req.body;
-    const result = await orderService.createPedido(pedidoData, empresaId);
-    if (!result.success) {
-      return res.status(400).json(result);
-    }
-    res.status(201).json(result);
-  });
-
-  // Multitenant Contacts API
-  app.get('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const empresaId = req.empresaId!;
-    const contactos = await contactService.getContactos(empresaId);
-    res.json({
-      success: true,
-      empresaId,
-      contactos,
-    });
-  });
-
-  app.post('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const empresaId = req.empresaId!;
-    const contactoData = req.body;
-    const result = await contactService.createContacto(contactoData, empresaId);
-    if (!result.success) {
-      return res.status(400).json(result);
-    }
-    res.status(201).json(result);
-  });
-
-  // Offline Sync Engine Push (Mobile Field App -> Server)
-  app.post('/api/v1/sync/push', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const empresaId = req.empresaId!;
-      const userId = req.user?.userId || 'op-001';
-      const { items = [] } = req.body;
-
-      if (!Array.isArray(items)) {
-        return res.status(400).json({ success: false, error: 'Lista de items inválida' });
-      }
-
-      const result = await syncService.processPushItems(items, empresaId, userId);
-      console.log(`[Offline Sync Push] Tenant: ${empresaId} | Procesados ${result.processedCount} elementos de la cola offline de forma idempotente.`);
-      res.json(result);
-    } catch (err: any) {
-      console.error('Error al procesar cola de sincronización offline:', err);
-      res.status(500).json({ success: false, error: err.message });
-    }
-  });
-
-  // Offline Sync Engine Pull (Server -> Mobile Field App)
-  app.get('/api/v1/sync/pull', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const empresaId = req.empresaId!;
-    const sinceTime = req.query.since as string | undefined;
-    const result = await syncService.pullUpdates(empresaId, sinceTime);
-    res.json(result);
-  });
-
-  // =========================================================================
-  // STORAGE SERVICE API
-  // =========================================================================
-  app.post('/api/v1/storage/upload', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const empresaId = req.empresaId!;
-      const { base64Data, filenamePrefix = 'obra', mimeType = 'image/jpeg' } = req.body;
-
-      if (!base64Data) {
-        return res.status(400).json({ success: false, error: 'base64Data requerido' });
-      }
-
-      const metadata = await storageService.saveBase64Image(base64Data, empresaId, filenamePrefix, mimeType);
-      res.status(201).json({ success: true, metadata });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
-    }
-  });
-
-  app.get('/api/v1/storage/files/:empresaId/:filename', (req, res) => {
-    const { empresaId, filename } = req.params;
-    const filePath = storageService.getFilePath(empresaId, filename);
-    if (!filePath) {
-      return res.status(404).json({ error: 'Archivo no encontrado' });
-    }
-    res.sendFile(filePath);
-  });
-
-  // =========================================================================
-  // OBSERVABILITY & AUDIT LOGS
-  // =========================================================================
-  app.get('/api/v1/system/health', (req, res) => {
-    res.json(auditService.getHealth());
-  });
-
-  app.get('/api/v1/system/audit-logs', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const empresaId = req.empresaId!;
-    const limit = Number(req.query.limit || 50);
-    const logs = await auditService.getLogs(empresaId, limit);
-    res.json({ success: true, empresaId, logs });
-  });
-
-  // =========================================================================
-  // WORKSHOP & NESTING CUT OPTIMIZATION ENGINE
-  // =========================================================================
-  app.post('/api/v1/taller/nesting-corte', requireAuth, (req: AuthenticatedRequest, res) => {
-    const { items = [], anchoRolloMm = 2500 } = req.body;
-    const result = workshopService.calculateNesting(items, anchoRolloMm);
-    res.json({ success: true, nesting: result });
-  });
-
-  app.get('/api/v1/taller/hoja-taller/:pedidoId', requireAuth, async (req: AuthenticatedRequest, res) => {
-    const empresaId = req.empresaId!;
-    const pedidoId = req.params.pedidoId;
-    const result = await workshopService.getHojaTaller(pedidoId, empresaId);
-    res.json(result);
-  });
-
-  // =========================================================================
-  // REMITO FIRMADO CIERRE EN OBRA
-  // =========================================================================
-  app.post('/api/v1/pedidos/:id/remito-firmado', requireAuth, async (req: AuthenticatedRequest, res) => {
-    try {
-      const empresaId = req.empresaId!;
-      const pedidoId = req.params.id;
-      const { remitoFirmado } = req.body;
-
-      if (!remitoFirmado || !remitoFirmado.firma_base64) {
-        return res.status(400).json({ success: false, error: 'Firma digital de remito requerida' });
-      }
-
-      const savedFile = await storageService.saveBase64Image(
-        remitoFirmado.firma_base64,
-        empresaId,
-        `remito_firma_${pedidoId}`,
-        'image/png'
-      );
-
-      await auditService.logEvent(empresaId, req.user?.userId || 'op-001', 'REMITO_FIRMADO', 'pedido', pedidoId, {
-        numero_remito: remitoFirmado.numero_remito,
-        firmado_por: remitoFirmado.firmado_por,
-        saldo_abonado: remitoFirmado.saldo_abonado,
+      pedidoId,
+      estado: 'finalizado',
+      remito: {
+        ...remitoFirmado,
         firma_url: savedFile.url,
-      });
+        firmado_at: new Date().toISOString(),
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 
-      res.json({
-        success: true,
-        pedidoId,
-        estado: 'finalizado',
-        remito: {
-          ...remitoFirmado,
-          firma_url: savedFile.url,
-          firmado_at: new Date().toISOString(),
-        },
-      });
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err.message });
-    }
-  });
+async function startServer() {
+  await db.init();
+  const PORT = Number(process.env.PORT) || 3000;
 
   // Vite middleware setup
   if (process.env.NODE_ENV !== 'production') {
@@ -570,4 +662,7 @@ Tu misión al procesar esta imagen es detectar AUTOMÁTICAMENTE TODAS las medida
   });
 }
 
-startServer();
+if (!process.env.NETLIFY && process.argv[1] && (process.argv[1].endsWith('server.ts') || process.argv[1].endsWith('server.cjs'))) {
+  startServer();
+}
+
