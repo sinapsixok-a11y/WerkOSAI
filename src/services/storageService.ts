@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { db } from '../db';
 
 export interface StoredFileMetadata {
@@ -17,13 +18,39 @@ class StorageService {
   private uploadsDir: string;
 
   constructor() {
-    this.uploadsDir = path.join(process.cwd(), 'uploads');
+    const isServerless = Boolean(
+      process.env.NETLIFY ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.LAMBDA_TASK_ROOT
+    );
+
+    if (isServerless) {
+      this.uploadsDir = path.join(os.tmpdir(), 'uploads');
+    } else {
+      this.uploadsDir = path.join(process.cwd(), 'uploads');
+    }
+
     this.ensureDirectoryExists(this.uploadsDir);
   }
 
   private ensureDirectoryExists(dirPath: string) {
-    if (!fs.existsSync(dirPath)) {
-      fs.mkdirSync(dirPath, { recursive: true });
+    try {
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      }
+    } catch (err) {
+      console.warn(`[StorageService] Could not create directory ${dirPath}:`, err);
+      const fallbackDir = path.join(os.tmpdir(), 'uploads');
+      if (dirPath !== fallbackDir) {
+        this.uploadsDir = fallbackDir;
+        try {
+          if (!fs.existsSync(fallbackDir)) {
+            fs.mkdirSync(fallbackDir, { recursive: true });
+          }
+        } catch (fallbackErr) {
+          console.error(`[StorageService] Could not create fallback directory ${fallbackDir}:`, fallbackErr);
+        }
+      }
     }
   }
 
