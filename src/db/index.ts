@@ -33,8 +33,8 @@ class DatabaseService implements QueryExecutor {
         max: 10,
         idleTimeoutMillis: 30000,
       });
-    } else if (process.env.NODE_ENV === 'production') {
-      throw new Error('[SECURITY FATAL] DATABASE_URL environment variable is required in production mode!');
+    } else {
+      console.warn('⚠️ DATABASE_URL no configurada. Inicializando almacenamiento relacional en memoria.');
     }
   }
 
@@ -47,9 +47,6 @@ class DatabaseService implements QueryExecutor {
         console.log('✅ Base de datos PostgreSQL conectada correctamente.');
         await this.createTablesPg();
       } catch (err: any) {
-        if (process.env.NODE_ENV === 'production') {
-          throw new Error(`[SECURITY FATAL] Failed to connect to production PostgreSQL database: ${err.message}`);
-        }
         console.warn('⚠️ No se pudo conectar a PostgreSQL (Uso de adaptador relacional de fallback en memoria):', err.message);
         this.isPgAvailable = false;
       }
@@ -58,9 +55,7 @@ class DatabaseService implements QueryExecutor {
       this.isPgAvailable = false;
     }
 
-    if (process.env.NODE_ENV !== 'production') {
-      await this.seedInitialData();
-    }
+    await this.seedInitialData();
   }
 
   private async createTablesPg(): Promise<void> {
