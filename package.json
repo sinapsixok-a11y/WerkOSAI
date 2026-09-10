@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/tests/api.test.ts src/tests/sync-atomic.test.ts"
+    "test": "tsx src/tests/api.test.ts && tsx src/tests/sync-atomic.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
