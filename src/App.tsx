@@ -7,6 +7,7 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { werkosStore } from './services/store';
 import { ActiveTab, TopBar } from './components/navigation/TopBar';
+import { Sidebar } from './components/navigation/Sidebar';
 import { GlobalDashboard } from './components/dashboard/GlobalDashboard';
 import { MobileFieldApp } from './components/campo/MobileFieldApp';
 import { CotizadorObra } from './components/cotizador/CotizadorObra';
@@ -54,6 +55,20 @@ export default function App() {
   // Landing Page is the default entry point for public visitors
   const [appMode, setAppMode] = useState<AppMode>('landing');
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+
+  // Sidebar responsive & collapse state
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('werkos_sidebar_collapsed') === 'true';
+  });
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const toggleSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem('werkos_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   // Modals state
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
@@ -255,202 +270,222 @@ export default function App() {
   // 4. PRIVATE ERP / WORKSPACE APP MODE
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col antialiased selection:bg-indigo-600 selection:text-white">
-      {/* Top Navigation Bar with Professional Polish Design */}
-      <TopBar
+      {/* Sidebar for Desktop & Mobile */}
+      <Sidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        activeOperario={storeState.activeOperario}
-        onOpenPinModal={() => setIsPinModalOpen(true)}
-        onResetData={handleResetData}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
         unreadIncidenciasCount={unreadIncidencias}
         unreadNotificacionesCount={unreadNotificaciones}
         lowStockCount={lowStockCount}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onOpenSpotlightSearch={() => setIsCustomerLookupOpen(true)}
         onOpenSuperAdmin={() => setAppMode('superadmin')}
-        onOpenMiPlan={() => setIsMiPlanModalOpen(true)}
-        onOpenAuthModal={() => setIsAuthModalOpen(true)}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
-        <Suspense fallback={<ViewLoadingFallback />}>
-          {activeTab === 'dashboard' && (
-            <GlobalDashboard
-              onNavigateToCampo={handleNavigateToCampo}
-              onNavigateToPedidos={handleNavigateToPedidos}
-              onNavigateToCotizador={() => setActiveTab('cotizador')}
-              onOpenPinModal={() => setIsPinModalOpen(true)}
-            />
-          )}
+      {/* Main Layout Container adjusting for Sidebar width */}
+      <div className={`flex-1 flex flex-col transition-all duration-300 ${isSidebarCollapsed ? 'md:ml-16' : 'md:ml-64'}`}>
+        {/* Top Navigation Bar */}
+        <TopBar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          activeOperario={storeState.activeOperario}
+          onOpenPinModal={() => setIsPinModalOpen(true)}
+          onResetData={handleResetData}
+          unreadIncidenciasCount={unreadIncidencias}
+          unreadNotificacionesCount={unreadNotificaciones}
+          lowStockCount={lowStockCount}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onOpenSpotlightSearch={() => setIsCustomerLookupOpen(true)}
+          onOpenSuperAdmin={() => setAppMode('superadmin')}
+          onOpenMiPlan={() => setIsMiPlanModalOpen(true)}
+          onOpenAuthModal={() => setIsAuthModalOpen(true)}
+          isSidebarCollapsed={isSidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
+          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+        />
 
-          {activeTab === 'calendario' && (
-            <CalendarAgendaManager
-              pedidos={tenantPedidos}
-              operarios={tenantOperarios}
-              onOpenPedidoDetails={(_pedidoId) => {
-                handleNavigateToPedidos();
-              }}
-            />
-          )}
+        {/* Main Content Area */}
+        <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+          <Suspense fallback={<ViewLoadingFallback />}>
+            {activeTab === 'dashboard' && (
+              <GlobalDashboard
+                onNavigateToCampo={handleNavigateToCampo}
+                onNavigateToPedidos={handleNavigateToPedidos}
+                onNavigateToCotizador={() => setActiveTab('cotizador')}
+                onOpenPinModal={() => setIsPinModalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'gps_campo' && <SeguimientoCampoMap />}
+            {activeTab === 'calendario' && (
+              <CalendarAgendaManager
+                pedidos={tenantPedidos}
+                operarios={tenantOperarios}
+                onOpenPedidoDetails={(_pedidoId) => {
+                  handleNavigateToPedidos();
+                }}
+              />
+            )}
 
-          {activeTab === 'flota' && <FleetManagementView />}
+            {activeTab === 'gps_campo' && <SeguimientoCampoMap />}
 
-          {activeTab === 'crm_leads' && (
-            <LeadPipelineView
-              onNavigateTab={(tab) => setActiveTab(tab)}
-              onSelectLeadForQuote={() => {
-                setActiveTab('cotizador');
-              }}
-            />
-          )}
+            {activeTab === 'flota' && <FleetManagementView />}
 
-          {activeTab === 'pipeline' && (
-            <PipelineClientes
-              onSelectPedidoForCampo={handleNavigateToCampo}
-              onRegisterPayment={handleRegisterPayment}
-            />
-          )}
+            {activeTab === 'crm_leads' && (
+              <LeadPipelineView
+                onNavigateTab={(tab) => setActiveTab(tab)}
+                onSelectLeadForQuote={() => {
+                  setActiveTab('cotizador');
+                }}
+              />
+            )}
 
-          {activeTab === 'contactos' && (
-            <ContactosManager
-              onSelectContactoForQuote={(_contactoId) => {
-                setActiveTab('cotizador');
-              }}
-              onSelectContactoForPipeline={(_contactoId) => {
-                setActiveTab('pipeline');
-              }}
-            />
-          )}
+            {activeTab === 'pipeline' && (
+              <PipelineClientes
+                onSelectPedidoForCampo={handleNavigateToCampo}
+                onRegisterPayment={handleRegisterPayment}
+              />
+            )}
 
-          {activeTab === 'campo' && (
-            <MobileFieldApp
-              initialPedidoId={campoInitialPedidoId}
-              onOpenPinModal={() => setIsPinModalOpen(true)}
-            />
-          )}
+            {activeTab === 'contactos' && (
+              <ContactosManager
+                onSelectContactoForQuote={(_contactoId) => {
+                  setActiveTab('cotizador');
+                }}
+                onSelectContactoForPipeline={(_contactoId) => {
+                  setActiveTab('pipeline');
+                }}
+              />
+            )}
 
-          {activeTab === 'cotizador' && (
-            <CotizadorObra
-              onOrderCreated={handleOrderCreated}
-              onOpenPinModal={() => setIsPinModalOpen(true)}
-            />
-          )}
+            {activeTab === 'campo' && (
+              <MobileFieldApp
+                initialPedidoId={campoInitialPedidoId}
+                onOpenPinModal={() => setIsPinModalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'pedidos' && (
-            <PedidosManager
-              initialFilter={pedidosFilter}
-              onOpenPinModal={() => setIsPinModalOpen(true)}
-              onSelectPedidoForCampo={handleNavigateToCampo}
-              onRegisterPayment={handleRegisterPayment}
-              searchFilter={searchQuery}
-            />
-          )}
+            {activeTab === 'cotizador' && (
+              <CotizadorObra
+                onOrderCreated={handleOrderCreated}
+                onOpenPinModal={() => setIsPinModalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'proveedores' && (
-            <ProveedoresManager
-              proveedores={storeState.proveedores}
-              materiales={tenantMateriales}
-              ordenesCompra={storeState.ordenesCompra}
-              facturasProveedor={storeState.facturasProveedor}
-            />
-          )}
+            {activeTab === 'pedidos' && (
+              <PedidosManager
+                initialFilter={pedidosFilter}
+                onOpenPinModal={() => setIsPinModalOpen(true)}
+                onSelectPedidoForCampo={handleNavigateToCampo}
+                onRegisterPayment={handleRegisterPayment}
+                searchFilter={searchQuery}
+              />
+            )}
 
-          {activeTab === 'inventario' && (
-            <InventarioManager
-              materiales={tenantMateriales}
-              movimientosStock={storeState.movimientosStock}
-              proveedores={storeState.proveedores}
-            />
-          )}
+            {activeTab === 'proveedores' && (
+              <ProveedoresManager
+                proveedores={storeState.proveedores}
+                materiales={tenantMateriales}
+                ordenesCompra={storeState.ordenesCompra}
+                facturasProveedor={storeState.facturasProveedor}
+              />
+            )}
 
-          {activeTab === 'caja' && (
-            <CajaManager
-              initialPedidoId={cajaInitialPedidoId}
-              onOpenPinModal={() => setIsPinModalOpen(true)}
-            />
-          )}
+            {activeTab === 'inventario' && (
+              <InventarioManager
+                materiales={tenantMateriales}
+                movimientosStock={storeState.movimientosStock}
+                proveedores={storeState.proveedores}
+              />
+            )}
 
-          {activeTab === 'notificaciones' && (
-            <NotificationsCenter
-              notificaciones={storeState.notificaciones}
-              preferencias={storeState.preferenciasNotificaciones}
-            />
-          )}
+            {activeTab === 'caja' && (
+              <CajaManager
+                initialPedidoId={cajaInitialPedidoId}
+                onOpenPinModal={() => setIsPinModalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'sql' && <SchemaStudio />}
+            {activeTab === 'notificaciones' && (
+              <NotificationsCenter
+                notificaciones={storeState.notificaciones}
+                preferencias={storeState.preferenciasNotificaciones}
+              />
+            )}
 
-          {activeTab === 'workspace' && <GoogleWorkspaceHub />}
+            {activeTab === 'sql' && <SchemaStudio />}
 
-          {activeTab === 'bot_whatsapp' && (
-            <BotConfigSettings
-              onOpenTrackingPortal={(id) => {
-                setPublicTrackingId(id);
+            {activeTab === 'workspace' && <GoogleWorkspaceHub />}
+
+            {activeTab === 'bot_whatsapp' && (
+              <BotConfigSettings
+                onOpenTrackingPortal={(id) => {
+                  setPublicTrackingId(id);
+                  setAppMode('tracking');
+                }}
+              />
+            )}
+
+            {activeTab === 'control_acceso' && <AccessControlView />}
+
+            {activeTab === 'integraciones' && (
+              <IntegrationsMarketplaceView
+                onNavigateTab={(tab) => setActiveTab(tab)}
+                onOpenPricing={() => setIsMiPlanModalOpen(true)}
+              />
+            )}
+          </Suspense>
+        </main>
+
+        {/* Global Foreground Push Notification Banner */}
+        <PushToastBanner />
+
+        {/* Professional Polish System Footer */}
+        <footer className="h-10 border-t border-slate-200 bg-white px-4 sm:px-6 text-[11px] font-medium text-slate-400 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+              <span>TENANT RLS: {werkosStore.getCurrentTenant()?.nombre_comercial} ({currentTenantId})</span>
+            </span>
+            <span className="hidden sm:inline">PLAN: {werkosStore.getCurrentTenant()?.plan_tier.toUpperCase()}</span>
+            <span className="hidden sm:inline">LATENCY: 12ms</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setPublicTrackingId('TRK-0398-F8X');
                 setAppMode('tracking');
               }}
-            />
-          )}
-
-          {activeTab === 'control_acceso' && <AccessControlView />}
-
-          {activeTab === 'integraciones' && (
-            <IntegrationsMarketplaceView
-              onNavigateTab={(tab) => setActiveTab(tab)}
-              onOpenPricing={() => setIsMiPlanModalOpen(true)}
-            />
-          )}
-        </Suspense>
-      </main>
-
-      {/* Global Foreground Push Notification Banner */}
-      <PushToastBanner />
-
-      {/* Professional Polish System Footer */}
-      <footer className="h-10 border-t border-slate-200 bg-white px-4 sm:px-6 text-[11px] font-medium text-slate-400 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-            <span>TENANT RLS: {werkosStore.getCurrentTenant()?.nombre_comercial} ({currentTenantId})</span>
-          </span>
-          <span className="hidden sm:inline">PLAN: {werkosStore.getCurrentTenant()?.plan_tier.toUpperCase()}</span>
-          <span className="hidden sm:inline">LATENCY: 12ms</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setPublicTrackingId('TRK-0398-F8X');
-              setAppMode('tracking');
-            }}
-            className="text-indigo-600 hover:text-indigo-800 font-bold transition-colors cursor-pointer"
-            title="Abrir Portal Público de Tracking para Clientes"
-          >
-            Portal Tracking
-          </button>
-          <span>•</span>
-          <button
-            type="button"
-            onClick={() => setAppMode('landing')}
-            className="hover:text-slate-600 transition-colors cursor-pointer"
-            title="Cerrar sesión y volver al sitio público"
-          >
-            Cerrar Sesión
-          </button>
-          <span>•</span>
-          <button
-            type="button"
-            onClick={() => setAppMode('superadmin')}
-            className="hover:text-purple-600 font-bold transition-colors cursor-pointer"
-          >
-            SuperAdmin
-          </button>
-          <span>•</span>
-          <span>© 2026 WerkOS Platform</span>
-        </div>
-      </footer>
+              className="text-indigo-600 hover:text-indigo-800 font-bold transition-colors cursor-pointer"
+              title="Abrir Portal Público de Tracking para Clientes"
+            >
+              Portal Tracking
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setAppMode('landing')}
+              className="hover:text-slate-600 transition-colors cursor-pointer"
+              title="Cerrar sesión y volver al sitio público"
+            >
+              Cerrar Sesión
+            </button>
+            <span>•</span>
+            <button
+              type="button"
+              onClick={() => setAppMode('superadmin')}
+              className="hover:text-purple-600 font-bold transition-colors cursor-pointer"
+            >
+              SuperAdmin
+            </button>
+            <span>•</span>
+            <span>© 2026 WerkOS Platform</span>
+          </div>
+        </footer>
+      </div>
 
       {/* Quick-PIN Operator Auth Modal */}
       <PinAuthModal
@@ -465,7 +500,7 @@ export default function App() {
       <CustomerLookupModal
         isOpen={isCustomerLookupOpen}
         onClose={() => setIsCustomerLookupOpen(false)}
-        onSelectPedido={(pedidoId) => {
+        onSelectPedido={(_pedidoId) => {
           setIsCustomerLookupOpen(false);
           setPedidosFilter(undefined);
           setActiveTab('pedidos');
