@@ -12,6 +12,7 @@ import { storageService } from './src/services/storageService';
 import { auditService } from './src/services/auditService';
 import { workshopService } from './src/services/workshopService';
 import { quoteService } from './src/services/quoteService';
+import { invitationService } from './src/services/invitationService';
 
 dotenv.config();
 
@@ -547,6 +548,61 @@ app.get('/api/v1/sync/pull', requireAuth, async (req: AuthenticatedRequest, res)
   const empresaId = req.empresaId!;
   const sinceTime = req.query.since as string | undefined;
   const result = await syncService.pullUpdates(empresaId, sinceTime);
+  res.json(result);
+});
+
+// =========================================================================
+// INVITATIONS API
+// =========================================================================
+
+// Crear invitación (requiere auth + rol owner/admin)
+app.post('/api/v1/invitaciones', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const userId = req.user?.userId!;
+  const rol = req.user?.rol;
+
+  if (rol !== 'owner' && rol !== 'admin') {
+    return res.status(403).json({ success: false, error: 'Solo owner o admin pueden invitar' });
+  }
+
+  const { email, rol: rolInvitado, nombreSugerido } = req.body;
+  const rolesValidos = ['admin', 'vendedor', 'medidor', 'instalador'];
+  if (rolInvitado && !rolesValidos.includes(rolInvitado)) {
+    return res.status(400).json({ success: false, error: 'Rol inválido' });
+  }
+
+  const result = await invitationService.createInvitacion(empresaId, userId, {
+    email: email || null,
+    rol: rolInvitado || 'vendedor',
+    nombreSugerido: nombreSugerido || null,
+  });
+  res.json(result);
+});
+
+// Listar invitaciones de la empresa
+app.get('/api/v1/invitaciones', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const result = await invitationService.listInvitaciones(empresaId);
+  res.json(result);
+});
+
+// Obtener invitación por token (PÚBLICO, sin auth)
+app.get('/api/v1/invitaciones/:token', async (req, res) => {
+  const result = await invitationService.getInvitacionByToken(req.params.token);
+  res.json(result);
+});
+
+// Revocar invitación
+app.delete('/api/v1/invitaciones/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const result = await invitationService.revokeInvitacion(req.params.id, empresaId);
+  res.json(result);
+});
+
+// Aceptar invitación (requiere auth)
+app.post('/api/v1/invitaciones/:token/aceptar', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const userId = req.user?.userId!;
+  const result = await invitationService.acceptInvitacion(req.params.token, userId);
   res.json(result);
 });
 

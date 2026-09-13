@@ -343,7 +343,7 @@ class AuthService {
         return { success: false, error: 'Token de Google inválido' };
       }
 
-      // Buscar usuario existente
+      // 1. Buscar usuario existente
       const existing = await db.query(
         'SELECT id, empresa_id, nombre, email, rol, activo FROM usuarios WHERE email = $1',
         [gPayload.email]
@@ -353,48 +353,92 @@ class AuthService {
       let activeRole: string;
 
       if (existing.rows.length > 0) {
+        // CASO 1: El usuario ya existe
         userRow = existing.rows[0];
         if (!userRow.activo) {
           return { success: false, error: 'Usuario inactivo' };
         }
         activeRole = userRow.rol;
       } else {
-        // Auto-crear empresa + usuario + membresía
+        // El usuario NO existe
+        // 2. Buscar invitación pendiente
+        const invRes = await db.query(
+          "SELECT id, empresa_id, rol FROM invitaciones WHERE email = $1 AND estado = 'pendiente' AND expira_at > NOW() LIMIT 1",
+          [gPayload.email]
+        );
+
         const rid = () => Math.random().toString(36).substring(2, 12);
-        const newEmpresaId = 'emp-' + rid();
         const newUserId = 'usr-' + rid();
         const newMemId = 'mem-' + rid();
-        const nombreComercial = 'Empresa de ' + (gPayload.name || gPayload.email);
 
-        await db.query('BEGIN');
-        try {
-          await db.query(
-            'INSERT INTO empresas (id, nombre_comercial, plan_suscripcion) VALUES ($1, $2, $3)',
-            [newEmpresaId, nombreComercial, 'starter']
-          );
-          await db.query(
-            'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
-            [newUserId, newEmpresaId, gPayload.name || gPayload.email, gPayload.email, 'google-oauth-' + rid(), 'owner']
-          );
-          await db.query(
-            'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
-            [newMemId, newUserId, newEmpresaId, 'owner', 'active']
-          );
-          await db.query('COMMIT');
-        } catch (e) {
-          await db.query('ROLLBACK');
-          throw e;
+        if (invRes.rows.length > 0) {
+          // CASO 2: El usuario NO existe, pero hay invitación pendiente
+          const invitacion = invRes.rows[0];
+          
+          await db.query('BEGIN');
+          try {
+            await db.query(
+              'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
+              [newUserId, invitacion.empresa_id, gPayload.name || gPayload.email, gPayload.email, 'google-oauth-' + rid(), invitacion.rol]
+            );
+            await db.query(
+              'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
+              [newMemId, newUserId, invitacion.empresa_id, invitacion.rol, 'active']
+            );
+            await db.query(
+              "UPDATE invitaciones SET estado='aceptada', aceptada_at=NOW(), aceptada_por=$1 WHERE id=$2",
+              [newUserId, invitacion.id]
+            );
+            await db.query('COMMIT');
+          } catch (e) {
+            await db.query('ROLLBACK');
+            throw e;
+          }
+
+          userRow = {
+            id: newUserId,
+            empresa_id: invitacion.empresa_id,
+            nombre: gPayload.name || gPayload.email,
+            email: gPayload.email,
+            rol: invitacion.rol,
+            activo: true,
+          };
+          activeRole = invitacion.rol;
+        } else {
+          // CASO 3: El usuario NO existe, NO hay invitación (REGISTRO NUEVO)
+          const newEmpresaId = 'emp-' + rid();
+          const nombreComercial = 'Empresa de ' + (gPayload.name || gPayload.email);
+
+          await db.query('BEGIN');
+          try {
+            await db.query(
+              'INSERT INTO empresas (id, nombre_comercial, plan_suscripcion) VALUES ($1, $2, $3)',
+              [newEmpresaId, nombreComercial, 'starter']
+            );
+            await db.query(
+              'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
+              [newUserId, newEmpresaId, gPayload.name || gPayload.email, gPayload.email, 'google-oauth-' + rid(), 'owner']
+            );
+            await db.query(
+              'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
+              [newMemId, newUserId, newEmpresaId, 'owner', 'active']
+            );
+            await db.query('COMMIT');
+          } catch (e) {
+            await db.query('ROLLBACK');
+            throw e;
+          }
+
+          userRow = {
+            id: newUserId,
+            empresa_id: newEmpresaId,
+            nombre: gPayload.name || gPayload.email,
+            email: gPayload.email,
+            rol: 'owner',
+            activo: true,
+          };
+          activeRole = 'owner';
         }
-
-        userRow = {
-          id: newUserId,
-          empresa_id: newEmpresaId,
-          nombre: gPayload.name || gPayload.email,
-          email: gPayload.email,
-          rol: 'owner',
-          activo: true,
-        };
-        activeRole = 'owner';
       }
 
       // Firmar JWT — mismo patrón que loginWithEmail
@@ -432,7 +476,7 @@ class AuthService {
         email: userRow.email,
         rol: activeRole as any,
         avatar_color: '#3b82f6',
-        cargo: 'Dueño / Administrador',
+        cargo: activeRole === 'owner' ? 'Dueño / Administrador' : 'Empleado',
         ultimo_login: new Date().toISOString(),
       };
 

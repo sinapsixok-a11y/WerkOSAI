@@ -26,6 +26,7 @@ import { MiPlanModal } from './components/suscripcion/MiPlanModal';
 import { AuthModal } from './components/auth/AuthModal';
 import { RegisterModal } from './components/auth/RegisterModal';
 import { ClientTrackingPortal } from './components/tracking/ClientTrackingPortal';
+import { InviteAcceptPage } from './components/InviteAcceptPage';
 import { CustomerLookupModal } from './components/lookup/CustomerLookupModal';
 import { Operario, PlanTierId } from './types/werkos';
 
@@ -50,7 +51,7 @@ const ViewLoadingFallback = () => (
 
 import { apiClient } from './services/apiClient';
 
-export type AppMode = 'app' | 'landing' | 'superadmin' | 'tracking';
+export type AppMode = 'app' | 'landing' | 'superadmin' | 'tracking' | 'invite';
 
 export default function App() {
   const [storeState, setStoreState] = useState(werkosStore.getState());
@@ -103,6 +104,7 @@ export default function App() {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [registerInitialPlan, setRegisterInitialPlan] = useState<PlanTierId>('pro');
   const [publicTrackingId, setPublicTrackingId] = useState<string>('TRK-0398-F8X');
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
 
   // Navigation filters
   const [campoInitialPedidoId, setCampoInitialPedidoId] = useState<string | undefined>(undefined);
@@ -114,11 +116,18 @@ export default function App() {
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash;
+      const path = window.location.pathname;
       if (hash.startsWith('#/tracking/')) {
         const trackingId = hash.replace('#/tracking/', '');
         if (trackingId) {
           setPublicTrackingId(trackingId);
           setAppMode('tracking');
+        }
+      } else if (path.startsWith('/invite/')) {
+        const token = path.replace('/invite/', '');
+        if (token) {
+          setInviteToken(token);
+          setAppMode('invite');
         }
       }
     };
@@ -263,6 +272,24 @@ export default function App() {
       <ClientTrackingPortal
         trackingId={publicTrackingId}
         onClose={() => setAppMode('app')}
+      />
+    );
+  }
+
+  // 2.5 PUBLIC INVITE ACCEPT PAGE
+  if (appMode === 'invite' && inviteToken) {
+    return (
+      <InviteAcceptPage 
+        token={inviteToken}
+        onSuccess={() => {
+          // Clean URL and go to app
+          window.history.replaceState({}, document.title, '/');
+          setAppMode('app');
+        }}
+        onGoHome={() => {
+          window.history.replaceState({}, document.title, '/');
+          setAppMode('landing');
+        }}
       />
     );
   }
