@@ -20,6 +20,7 @@ export const app = express();
 
 // Netlify Functions path normalization middleware
 app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const originalUrl = req.url;
   if (req.url.startsWith('/.netlify/functions/api')) {
     req.url = req.url.replace('/.netlify/functions/api', '/api');
   } else if (req.url.startsWith('/.netlify/functions/auth')) {
@@ -29,6 +30,7 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
   } else if (req.url.startsWith('/.netlify/functions/measure-room')) {
     req.url = req.url.replace('/.netlify/functions/measure-room', '/api/ai/measure-room');
   }
+  console.log(`[URL Normalize] ${originalUrl} → ${req.url}`);
   next();
 });
 
@@ -101,6 +103,19 @@ const authRateLimiter = (req: express.Request, res: express.Response, next: expr
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
+});
+
+// Debug Routes
+app.get('/api/v1/debug/routes', (req, res) => {
+  const routes: string[] = [];
+  const stack = (app as any)._router?.stack || [];
+  stack.forEach((layer: any) => {
+    if (layer.route) {
+      const methods = Object.keys(layer.route.methods).join(',').toUpperCase();
+      routes.push(`${methods} ${layer.route.path}`);
+    }
+  });
+  res.json({ success: true, totalRoutes: routes.length, routes });
 });
 
 // AI Room & Window Vision Measurement Endpoint
