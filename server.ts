@@ -376,6 +376,19 @@ app.post('/api/v1/auth/login', authRateLimiter, async (req, res) => {
   res.json(result);
 });
 
+// Auth: Google OAuth
+app.post('/api/v1/auth/google', authRateLimiter, async (req, res) => {
+  const { credential } = req.body;
+  if (!credential) {
+    return res.status(400).json({ success: false, error: 'Credential requerido' });
+  }
+  const result = await authService.loginWithGoogle(credential);
+  if (!result.success) {
+    return res.status(401).json(result);
+  }
+  res.json(result);
+});
+
 // Auth: Current User Info (from JWT)
 app.get('/api/v1/auth/me', requireAuth, async (req: AuthenticatedRequest, res) => {
   const authHeader = req.headers.authorization;

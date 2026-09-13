@@ -326,6 +326,123 @@ class AuthService {
     }
   }
 
+  public async loginWithGoogle(credential: string): Promise<AuthResult> {
+    try {
+      if (!credential) {
+        return { success: false, error: 'Credential requerido' };
+      }
+
+      const { OAuth2Client } = await import('google-auth-library');
+      const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+      const ticket = await client.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+      const gPayload = ticket.getPayload();
+      if (!gPayload?.email) {
+        return { success: false, error: 'Token de Google inválido' };
+      }
+
+      // Buscar usuario existente
+      const existing = await db.query(
+        'SELECT id, empresa_id, nombre, email, rol, activo FROM usuarios WHERE email = $1',
+        [gPayload.email]
+      );
+
+      let userRow: any;
+      let activeRole: string;
+
+      if (existing.rows.length > 0) {
+        userRow = existing.rows[0];
+        if (!userRow.activo) {
+          return { success: false, error: 'Usuario inactivo' };
+        }
+        activeRole = userRow.rol;
+      } else {
+        // Auto-crear empresa + usuario + membresía
+        const rid = () => Math.random().toString(36).substring(2, 12);
+        const newEmpresaId = 'emp-' + rid();
+        const newUserId = 'usr-' + rid();
+        const newMemId = 'mem-' + rid();
+        const nombreComercial = 'Empresa de ' + (gPayload.name || gPayload.email);
+
+        await db.query('BEGIN');
+        try {
+          await db.query(
+            'INSERT INTO empresas (id, nombre_comercial, plan_suscripcion) VALUES ($1, $2, $3)',
+            [newEmpresaId, nombreComercial, 'starter']
+          );
+          await db.query(
+            'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
+            [newUserId, newEmpresaId, gPayload.name || gPayload.email, gPayload.email, 'google-oauth-' + rid(), 'owner']
+          );
+          await db.query(
+            'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
+            [newMemId, newUserId, newEmpresaId, 'owner', 'active']
+          );
+          await db.query('COMMIT');
+        } catch (e) {
+          await db.query('ROLLBACK');
+          throw e;
+        }
+
+        userRow = {
+          id: newUserId,
+          empresa_id: newEmpresaId,
+          nombre: gPayload.name || gPayload.email,
+          email: gPayload.email,
+          rol: 'owner',
+          activo: true,
+        };
+        activeRole = 'owner';
+      }
+
+      // Firmar JWT — mismo patrón que loginWithEmail
+      const payload: Omit<JwtAuthPayload, 'jti'> = {
+        userId: userRow.id,
+        empresaId: userRow.empresa_id,
+        rol: activeRole,
+        email: userRow.email,
+        nombre: userRow.nombre,
+      };
+      const token = this.signToken(payload);
+
+      // Registrar sesión — mismo patrón que loginWithEmail
+      const sessionId = `ses-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const tokenHash = await bcrypt.hash(token.slice(-10), 5);
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+      await db.query(
+        'INSERT INTO sesiones (id, usuario_id, empresa_id, token_hash, expires_at) VALUES ($1, $2, $3, $4, $5)',
+        [sessionId, userRow.id, userRow.empresa_id, tokenHash, expiresAt]
+      );
+
+      // Obtener nombre de empresa
+      const empresaRes = await db.query(
+        'SELECT nombre_comercial FROM empresas WHERE id = $1',
+        [userRow.empresa_id]
+      );
+      const empresaNombre = empresaRes.rows[0]?.nombre_comercial || 'Empresa';
+
+      const userAuth: UsuarioAuth = {
+        id: userRow.id,
+        empresa_id: userRow.empresa_id,
+        empresa_nombre: empresaNombre,
+        nombre: userRow.nombre,
+        email: userRow.email,
+        rol: activeRole as any,
+        avatar_color: '#3b82f6',
+        cargo: 'Dueño / Administrador',
+        ultimo_login: new Date().toISOString(),
+      };
+
+      return { success: true, token, user: userAuth };
+    } catch (err: any) {
+      console.error('[loginWithGoogle]', err.message);
+      return { success: false, error: 'Error al verificar credencial de Google: ' + err.message };
+    }
+  }
+
   public async loginWithPin(pinCode: string, targetEmpresaId: string = 'emp-001'): Promise<AuthResult> {
     try {
       if (!pinCode) {

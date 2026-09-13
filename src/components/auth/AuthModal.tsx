@@ -19,6 +19,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { UsuarioAuth, RolUsuarioSaaS } from '../../types/werkos';
+import { GoogleLoginButton } from './GoogleLoginButton';
 import { werkosStore } from '../../services/store';
 
 import { apiClient } from '../../services/apiClient';
@@ -42,6 +43,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeTab, setActiveTab] = useState<'login' | 'quick_profiles'>('login');
+  const [googleError, setGoogleError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -235,6 +237,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
+            {/* Separator */}
+            <div className="my-4 flex items-center text-slate-400">
+              <hr className="flex-grow border-t border-slate-700" />
+              <span className="mx-2">o</span>
+              <hr className="flex-grow border-t border-slate-700" />
+            </div>
+            {/* Google Sign-In */}
+            <GoogleLoginButton
+              onSuccess={() => { onClose?.(); window.location.reload(); }}
+              onError={(msg) => setGoogleError(msg)}
+            />
+            {googleError && (
+              <p className="mt-2 text-sm text-red-500 text-center">{googleError}</p>
+            )}
           )}
 
           {/* Footer with register prompt */}
