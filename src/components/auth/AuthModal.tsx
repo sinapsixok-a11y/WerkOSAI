@@ -198,7 +198,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             </div>
           ) : (
-            <form onSubmit={handleEmailLogin} className="space-y-4">
+            <>
+              <form onSubmit={handleEmailLogin} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-300">Correo Electrónico</label>
                 <div className="relative">
@@ -251,6 +252,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             {googleError && (
               <p className="mt-2 text-sm text-red-500 text-center">{googleError}</p>
             )}
+            </>
           )}
 
           {/* Footer with register prompt */}
