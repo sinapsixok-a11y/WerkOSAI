@@ -18,17 +18,24 @@ class StorageService {
   private uploadsDir: string;
 
   constructor() {
+    // En AWS Lambda (Netlify Functions), /var/task es solo lectura.
+    // La única ubicación escribible es os.tmpdir() = /tmp.
+    // Detectamos serverless por LAMBDA_TASK_ROOT, AWS_EXECUTION_ENV, NETLIFY o por el path de cwd.
+    const cwd = process.cwd();
     const isServerless = Boolean(
-      process.env.NETLIFY ||
+      process.env.LAMBDA_TASK_ROOT ||
+      process.env.AWS_EXECUTION_ENV ||
       process.env.AWS_LAMBDA_FUNCTION_NAME ||
-      process.env.LAMBDA_TASK_ROOT
+      process.env.NETLIFY ||
+      cwd.startsWith('/var/task') ||
+      cwd.startsWith('/var/')
     );
 
-    if (isServerless) {
-      this.uploadsDir = path.join(os.tmpdir(), 'uploads');
-    } else {
-      this.uploadsDir = path.join(process.cwd(), 'uploads');
-    }
+    // SIEMPRE usar os.tmpdir() como base — es lo único escribible en Lambda.
+    // En desarrollo local también funciona porque /tmp existe en Linux/macOS.
+    this.uploadsDir = isServerless
+      ? path.join(os.tmpdir(), 'uploads')
+      : path.join(cwd, 'uploads');
 
     this.ensureDirectoryExists(this.uploadsDir);
   }
