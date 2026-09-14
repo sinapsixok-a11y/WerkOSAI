@@ -60,10 +60,10 @@ export function buildOperationalMemoryContext(
     ? trabajo.profesional!
     : null;
 
-  const trabajoItems = items.filter((item) =>
-    item.pedido_id === trabajo.id &&
-    (!item.empresa_id || item.empresa_id === tenantId)
-  );
+  const trabajoItems = items.filter((item) => {
+    const itemEmpresaId = (item as PedidoItem & { empresa_id?: string }).empresa_id;
+    return item.pedido_id === trabajo.id && (!itemEmpresaId || itemEmpresaId === tenantId);
+  });
 
   const trabajoEtapas = etapas
     .filter((etapa) => etapa.pedido_id === trabajo.id && etapa.empresa_id === tenantId)
