@@ -13,6 +13,7 @@ const cliente: Contacto = {
   ciudad: '',
   tipo_contacto: 'cliente_final',
   categoria_rol: 'cliente',
+  comision_base_porcentaje: 0,
   activo: true,
 };
 
