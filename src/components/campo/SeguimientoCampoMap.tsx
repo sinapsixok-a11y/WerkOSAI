@@ -127,26 +127,45 @@ export const SeguimientoCampoMap: React.FC = () => {
 
   // Initialize Map
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    const container = mapContainerRef.current;
+    if (!container) return;
 
     if (!mapInstanceRef.current) {
-      // Default center: Greater Buenos Aires / CABA
-      const map = L.map(mapContainerRef.current, {
-        center: [-34.545, -58.48],
-        zoom: 11,
-        zoomControl: false,
-      });
+      try {
+        if ((container as any)._leaflet_id) {
+          delete (container as any)._leaflet_id;
+        }
 
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
+        const map = L.map(container, {
+          center: [-34.545, -58.48],
+          zoom: 11,
+          zoomControl: false,
+        });
 
-      mapInstanceRef.current = map;
-      markersLayerRef.current = L.layerGroup().addTo(map);
+        L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+        mapInstanceRef.current = map;
+        markersLayerRef.current = L.layerGroup().addTo(map);
+      } catch (err) {
+        console.error('⚠️ Error al inicializar mapa Leaflet:', err);
+        throw err;
+      }
     }
 
     return () => {
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
+        try {
+          mapInstanceRef.current.off();
+          mapInstanceRef.current.remove();
+        } catch (e) {
+          console.warn('Advertencia en cleanup de mapa:', e);
+        } finally {
+          mapInstanceRef.current = null;
+          markersLayerRef.current = null;
+        }
+      }
+      if (container && (container as any)._leaflet_id) {
+        delete (container as any)._leaflet_id;
       }
     };
   }, []);

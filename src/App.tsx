@@ -28,6 +28,7 @@ import { RegisterModal } from './components/auth/RegisterModal';
 import { ClientTrackingPortal } from './components/tracking/ClientTrackingPortal';
 import { InviteAcceptPage } from './components/InviteAcceptPage';
 import { CustomerLookupModal } from './components/lookup/CustomerLookupModal';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Operario, PlanTierId } from './types/werkos';
 
 // Lazy loaded heavy secondary modules for optimal bundle size and LCP performance
@@ -360,134 +361,136 @@ export default function App() {
 
         {/* Main Content Area */}
         <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
-          <Suspense fallback={<ViewLoadingFallback />}>
-            {activeTab === 'dashboard' && (
-              <GlobalDashboard
-                onNavigateToCampo={handleNavigateToCampo}
-                onNavigateToPedidos={handleNavigateToPedidos}
-                onNavigateToCotizador={() => setActiveTab('cotizador')}
-                onOpenPinModal={() => setIsPinModalOpen(true)}
-              />
-            )}
+          <ErrorBoundary key={activeTab} onGoHome={() => setActiveTab('dashboard')}>
+            <Suspense fallback={<ViewLoadingFallback />}>
+              {activeTab === 'dashboard' && (
+                <GlobalDashboard
+                  onNavigateToCampo={handleNavigateToCampo}
+                  onNavigateToPedidos={handleNavigateToPedidos}
+                  onNavigateToCotizador={() => setActiveTab('cotizador')}
+                  onOpenPinModal={() => setIsPinModalOpen(true)}
+                />
+              )}
 
-            {activeTab === 'calendario' && (
-              <CalendarAgendaManager
-                pedidos={tenantPedidos}
-                operarios={tenantOperarios}
-                onOpenPedidoDetails={(_pedidoId) => {
-                  handleNavigateToPedidos();
-                }}
-              />
-            )}
+              {activeTab === 'calendario' && (
+                <CalendarAgendaManager
+                  pedidos={tenantPedidos}
+                  operarios={tenantOperarios}
+                  onOpenPedidoDetails={(_pedidoId) => {
+                    handleNavigateToPedidos();
+                  }}
+                />
+              )}
 
-            {activeTab === 'gps_campo' && <SeguimientoCampoMap />}
+              {activeTab === 'gps_campo' && <SeguimientoCampoMap />}
 
-            {activeTab === 'flota' && <FleetManagementView />}
+              {activeTab === 'flota' && <FleetManagementView />}
 
-            {activeTab === 'crm_leads' && (
-              <LeadPipelineView
-                onNavigateTab={(tab) => setActiveTab(tab)}
-                onSelectLeadForQuote={() => {
-                  setActiveTab('cotizador');
-                }}
-              />
-            )}
+              {activeTab === 'crm_leads' && (
+                <LeadPipelineView
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onSelectLeadForQuote={() => {
+                    setActiveTab('cotizador');
+                  }}
+                />
+              )}
 
-            {activeTab === 'pipeline' && (
-              <PipelineClientes
-                onSelectPedidoForCampo={handleNavigateToCampo}
-                onRegisterPayment={handleRegisterPayment}
-              />
-            )}
+              {activeTab === 'pipeline' && (
+                <PipelineClientes
+                  onSelectPedidoForCampo={handleNavigateToCampo}
+                  onRegisterPayment={handleRegisterPayment}
+                />
+              )}
 
-            {activeTab === 'contactos' && (
-              <ContactosManager
-                onSelectContactoForQuote={(_contactoId) => {
-                  setActiveTab('cotizador');
-                }}
-                onSelectContactoForPipeline={(_contactoId) => {
-                  setActiveTab('pipeline');
-                }}
-              />
-            )}
+              {activeTab === 'contactos' && (
+                <ContactosManager
+                  onSelectContactoForQuote={(_contactoId) => {
+                    setActiveTab('cotizador');
+                  }}
+                  onSelectContactoForPipeline={(_contactoId) => {
+                    setActiveTab('pipeline');
+                  }}
+                />
+              )}
 
-            {activeTab === 'campo' && (
-              <MobileFieldApp
-                initialPedidoId={campoInitialPedidoId}
-                onOpenPinModal={() => setIsPinModalOpen(true)}
-              />
-            )}
+              {activeTab === 'campo' && (
+                <MobileFieldApp
+                  initialPedidoId={campoInitialPedidoId}
+                  onOpenPinModal={() => setIsPinModalOpen(true)}
+                />
+              )}
 
-            {activeTab === 'cotizador' && (
-              <CotizadorObra
-                onOrderCreated={handleOrderCreated}
-                onOpenPinModal={() => setIsPinModalOpen(true)}
-              />
-            )}
+              {activeTab === 'cotizador' && (
+                <CotizadorObra
+                  onOrderCreated={handleOrderCreated}
+                  onOpenPinModal={() => setIsPinModalOpen(true)}
+                />
+              )}
 
-            {activeTab === 'pedidos' && (
-              <PedidosManager
-                initialFilter={pedidosFilter}
-                onOpenPinModal={() => setIsPinModalOpen(true)}
-                onSelectPedidoForCampo={handleNavigateToCampo}
-                onRegisterPayment={handleRegisterPayment}
-                searchFilter={searchQuery}
-              />
-            )}
+              {activeTab === 'pedidos' && (
+                <PedidosManager
+                  initialFilter={pedidosFilter}
+                  onOpenPinModal={() => setIsPinModalOpen(true)}
+                  onSelectPedidoForCampo={handleNavigateToCampo}
+                  onRegisterPayment={handleRegisterPayment}
+                  searchFilter={searchQuery}
+                />
+              )}
 
-            {activeTab === 'proveedores' && (
-              <ProveedoresManager
-                proveedores={storeState.proveedores}
-                materiales={tenantMateriales}
-                ordenesCompra={storeState.ordenesCompra}
-                facturasProveedor={storeState.facturasProveedor}
-              />
-            )}
+              {activeTab === 'proveedores' && (
+                <ProveedoresManager
+                  proveedores={storeState.proveedores}
+                  materiales={tenantMateriales}
+                  ordenesCompra={storeState.ordenesCompra}
+                  facturasProveedor={storeState.facturasProveedor}
+                />
+              )}
 
-            {activeTab === 'inventario' && (
-              <InventarioManager
-                materiales={tenantMateriales}
-                movimientosStock={storeState.movimientosStock}
-                proveedores={storeState.proveedores}
-              />
-            )}
+              {activeTab === 'inventario' && (
+                <InventarioManager
+                  materiales={tenantMateriales}
+                  movimientosStock={storeState.movimientosStock}
+                  proveedores={storeState.proveedores}
+                />
+              )}
 
-            {activeTab === 'caja' && (
-              <CajaManager
-                initialPedidoId={cajaInitialPedidoId}
-                onOpenPinModal={() => setIsPinModalOpen(true)}
-              />
-            )}
+              {activeTab === 'caja' && (
+                <CajaManager
+                  initialPedidoId={cajaInitialPedidoId}
+                  onOpenPinModal={() => setIsPinModalOpen(true)}
+                />
+              )}
 
-            {activeTab === 'notificaciones' && (
-              <NotificationsCenter
-                notificaciones={storeState.notificaciones}
-                preferencias={storeState.preferenciasNotificaciones}
-              />
-            )}
+              {activeTab === 'notificaciones' && (
+                <NotificationsCenter
+                  notificaciones={storeState.notificaciones}
+                  preferencias={storeState.preferenciasNotificaciones}
+                />
+              )}
 
-            {activeTab === 'sql' && <SchemaStudio />}
+              {activeTab === 'sql' && <SchemaStudio />}
 
-            {activeTab === 'workspace' && <GoogleWorkspaceHub />}
+              {activeTab === 'workspace' && <GoogleWorkspaceHub />}
 
-            {activeTab === 'bot_whatsapp' && (
-              <BotConfigSettings
-                onOpenTrackingPortal={(id) => {
-                  setPublicTrackingId(id);
-                  setAppMode('tracking');
-                }}
-              />
-            )}
+              {activeTab === 'bot_whatsapp' && (
+                <BotConfigSettings
+                  onOpenTrackingPortal={(id) => {
+                    setPublicTrackingId(id);
+                    setAppMode('tracking');
+                  }}
+                />
+              )}
 
-            {activeTab === 'control_acceso' && <AccessControlView />}
+              {activeTab === 'control_acceso' && <AccessControlView />}
 
-            {activeTab === 'integraciones' && (
-              <IntegrationsMarketplaceView
-                onNavigateTab={(tab) => setActiveTab(tab)}
-                onOpenPricing={() => setIsMiPlanModalOpen(true)}
-              />
-            )}
-          </Suspense>
+              {activeTab === 'integraciones' && (
+                <IntegrationsMarketplaceView
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onOpenPricing={() => setIsMiPlanModalOpen(true)}
+                />
+              )}
+            </Suspense>
+          </ErrorBoundary>
         </main>
 
         {/* Global Foreground Push Notification Banner */}

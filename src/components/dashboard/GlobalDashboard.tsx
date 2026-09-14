@@ -370,12 +370,12 @@ export const GlobalDashboard: React.FC<GlobalDashboardProps> = ({
                     </p>
                   </div>
                   <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                    {trabajosListosDeposito[0].direccion_obra} • Saldo: ${trabajosListosDeposito[0].saldo_pendiente.toLocaleString('es-AR')}
+                    {trabajosListosDeposito[0].direccion_obra} • Saldo: ${(trabajosListosDeposito[0].saldo_pendiente || 0).toLocaleString('es-AR')}
                   </p>
                 </div>
                 <a
-                  href={`https://wa.me/${trabajosListosDeposito[0].cliente?.telefono.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-                    `¡Hola ${trabajosListosDeposito[0].cliente?.nombre}! Te escribimos de La Casa de las Cortinas. Tu pedido ${trabajosListosDeposito[0].numero_orden} ya está listo en depósito. ¿Podemos coordinar la instalación para mañana?`
+                  href={`https://wa.me/${(trabajosListosDeposito[0].cliente?.telefono || '').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                    `¡Hola ${trabajosListosDeposito[0].cliente?.nombre || 'Cliente'}! Te escribimos de La Casa de las Cortinas. Tu pedido ${trabajosListosDeposito[0].numero_orden || 'ORD'} ya está listo en depósito. ¿Podemos coordinar la instalación para mañana?`
                   )}`}
                   target="_blank"
                   rel="noreferrer"
@@ -463,7 +463,7 @@ export const GlobalDashboard: React.FC<GlobalDashboardProps> = ({
                     className="flex items-center gap-3 p-2.5 hover:bg-slate-50 rounded-lg border border-slate-100 transition-colors"
                   >
                     <div className="h-9 w-9 shrink-0 bg-red-100 rounded-md flex items-center justify-center text-red-700 font-bold text-xs">
-                      {ped.numero_orden.substring(0, 2)}
+                      {(ped.numero_orden || 'ORD').substring(0, 2)}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-start">
