@@ -21,12 +21,12 @@
       ]
     },
     "allowImportingTsExtensions": true,
-    "noEmit": true,
-    "exclude": [
-      "node_modules",
-      "dist",
-      "scripts/**/*",
-      ".netlify/**/*"
-    ]
-  }
+    "noEmit": true
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "scripts/**/*",
+    ".netlify/**/*"
+  ]
 }

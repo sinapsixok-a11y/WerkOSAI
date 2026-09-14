@@ -32,7 +32,7 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ onSuccess,
         if (data.token) {
           apiClient.setToken(data.token);
         }
-        werkzStore?.setCurrentUser?.(data.user);
+        werkosStore?.setCurrentUser?.(data.user);
         onSuccess(data.user);
       } else {
         const errMsg = data.error || 'Error al iniciar sesión con Google';
@@ -50,14 +50,15 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ onSuccess,
   };
 
   return (
-    <GoogleLogin
-      onSuccess={handleSuccess}
-      onError={handleError}
-      size="large"
-      type="standard"
-      shape="rectangular"
-      theme="filled_black"
-      disabled={loading}
-    />
+    <div style={{ pointerEvents: loading ? 'none' : 'auto', opacity: loading ? 0.5 : 1 }}>
+      <GoogleLogin
+        onSuccess={handleSuccess}
+        onError={handleError}
+        size="large"
+        type="standard"
+        shape="rectangular"
+        theme="filled_black"
+      />
+    </div>
   );
 };

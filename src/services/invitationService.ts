@@ -102,7 +102,7 @@ class InvitationService {
         [invitacionId, empresaId]
       );
       
-      if (res.rowCount === 0) {
+      if (res.rows.length === 0) {
         return { success: false, error: 'No se pudo revocar la invitación' };
       }
       return { success: true };
