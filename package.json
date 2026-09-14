@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx src/tests/api.test.ts && tsx src/tests/sync-atomic.test.ts && tsx src/tests/netlify-backend.test.ts && tsx src/tests/db-production.test.ts && tsx src/tests/runtime-stability.test.ts",
+    "test": "tsx src/tests/api.test.ts && tsx src/tests/sync-atomic.test.ts && tsx src/tests/netlify-backend.test.ts && tsx src/tests/db-production.test.ts && tsx src/tests/runtime-stability.test.ts && tsx src/tests/cliente360.test.ts",
     "migrate": "psql \"$DATABASE_URL\" -f migrations/001_create_tables.sql"
   },
   "dependencies": {
@@ -35,23 +35,22 @@
     "react-dom": "^19.0.1",
     "react-is": "^19.2.8",
     "react-qr-code": "^2.2.0",
-    "recharts": "^3.10.1",
+    "recharts": "^3.10.0",
     "serverless-http": "^4.0.0",
     "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4.1.14",
     "vite": "^6.2.3"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/canvas-confetti": "^1.9.0",
-    "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.14.0",
+    "@types/express": "^4.17.21",
     "@types/pg": "^8.11.11",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
-    "tailwindcss": "^4.1.14",
     "tsx": "^4.21.0",
-    "typescript": "~5.8.2",
-    "vite": "^6.2.3"
+    "typescript": "~5.8.2"
   }
 }
