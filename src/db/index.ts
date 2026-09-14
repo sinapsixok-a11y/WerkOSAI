@@ -8,7 +8,7 @@ export interface QueryExecutor {
   query: <T = any>(text: string, params?: any[]) => Promise<{ rows: T[] }>;
 }
 
-class DatabaseService implements QueryExecutor {
+export class DatabaseService implements QueryExecutor {
   private pool: Pool | null = null;
   private isPgAvailable = false;
   // In-memory relational store fallback if PostgreSQL database is not connected locally
@@ -28,8 +28,9 @@ class DatabaseService implements QueryExecutor {
 
   constructor() {
     const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    const isProd = process.env.NODE_ENV === 'production';
+
     if (connectionString) {
-      const isProd = process.env.NODE_ENV === 'production';
       this.pool = new Pool({
         connectionString,
         ssl: isProd ? { rejectUnauthorized: false } : false,
@@ -42,11 +43,16 @@ class DatabaseService implements QueryExecutor {
         console.error('⚠️ Error inesperado en cliente inactivo del pool de PostgreSQL:', err);
       });
     } else {
+      if (isProd) {
+        throw new Error('FATAL: DATABASE_URL no configurada en entorno de producción. Refusando fallback en memoria.');
+      }
       console.warn('⚠️ DATABASE_URL no configurada. Inicializando almacenamiento relacional en memoria.');
     }
   }
 
   public async init(): Promise<void> {
+    const isProd = process.env.NODE_ENV === 'production';
+
     if (this.pool) {
       try {
         const client = await this.pool.connect();
@@ -55,10 +61,16 @@ class DatabaseService implements QueryExecutor {
         console.log('✅ Base de datos PostgreSQL conectada correctamente.');
         await this.createTablesPg();
       } catch (err: any) {
+        if (isProd) {
+          throw new Error('FATAL: No se pudo conectar a PostgreSQL en producción. Abortando. Detalles: ' + err.message);
+        }
         console.warn('⚠️ No se pudo conectar a PostgreSQL (Uso de adaptador relacional de fallback en memoria):', err.message);
         this.isPgAvailable = false;
       }
     } else {
+      if (isProd) {
+        throw new Error('FATAL: DATABASE_URL no configurada en entorno de producción. Refusando fallback en memoria.');
+      }
       console.log('ℹ️ DATABASE_URL no configurada. Inicializando almacenamiento relacional en memoria con esquema DDL.');
       this.isPgAvailable = false;
     }
@@ -321,6 +333,11 @@ class DatabaseService implements QueryExecutor {
 
   // Generic query execution interface
   public async query<T = any>(sqlText: string, params: any[] = []): Promise<{ rows: T[] }> {
+    const isProd = process.env.NODE_ENV === 'production';
+    if (isProd && !this.isPgAvailable) {
+      throw new Error('FATAL: Imposible ejecutar consulta. Base de datos PostgreSQL no disponible en producción.');
+    }
+
     if (this.isPgAvailable && this.pool) {
       const res = await this.pool.query(sqlText, params);
       return { rows: res.rows as T[] };
@@ -333,6 +350,11 @@ class DatabaseService implements QueryExecutor {
   public async withTransaction<T>(
     callback: (client: { query: <R = any>(text: string, params?: any[]) => Promise<{ rows: R[] }> }) => Promise<T>
   ): Promise<T> {
+    const isProd = process.env.NODE_ENV === 'production';
+    if (isProd && !this.isPgAvailable) {
+      throw new Error('FATAL: Imposible iniciar transacción. Base de datos PostgreSQL no disponible en producción.');
+    }
+
     if (this.isPgAvailable && this.pool) {
       const client = await this.pool.connect();
       try {
