@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx src/tests/api.test.ts && tsx src/tests/sync-atomic.test.ts && tsx src/tests/netlify-backend.test.ts && tsx src/tests/db-production.test.ts && tsx src/tests/runtime-stability.test.ts && tsx src/tests/cliente360.test.ts && tsx src/tests/trabajo360.test.ts",
-    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_create_tables.sql"
+    "migrate": "psql \"$DATABASE_URL\" -f migrations/001_create_tables.sql && psql \"$DATABASE_URL\" -f migrations/002_werkos_operational_memory.sql"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
