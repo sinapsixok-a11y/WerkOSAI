@@ -24,18 +24,18 @@ export function evaluarContinuidadOperativa(
   if (context.etapas.length === 0) faltantes.push('etapas operativas');
 
   const itemsConMedidas = context.items.filter((item) => {
-    const ancho = item.ancho_mm;
-    const alto = item.alto_mm;
-    return Number.isFinite(ancho) && Number.isFinite(alto) && ancho! > 0 && alto! > 0;
+    const detalle = item.detalle_tecnico;
+    return Number.isFinite(detalle?.ancho_mm)
+      && Number.isFinite(detalle?.alto_mm)
+      && detalle.ancho_mm > 0
+      && detalle.alto_mm > 0;
   });
 
   if (context.items.length > 0 && itemsConMedidas.length < context.items.length) {
     faltantes.push('medidas completas de todos los ítems');
   }
 
-  const score = Math.round(
-    ((5 - faltantes.length) / 5) * 100,
-  );
+  const score = Math.round(((5 - faltantes.length) / 5) * 100);
 
   return {
     score: Math.max(0, Math.min(100, score)),
