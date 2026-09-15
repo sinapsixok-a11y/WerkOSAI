@@ -10,12 +10,27 @@ export function buildTrabajo360Snapshot(
   clientes: Contacto[] = [],
   items: PedidoItem[] = []
 ): Trabajo360Snapshot {
+  const tenantId = trabajo.empresa_id;
   const cliente = trabajo.cliente
-    || clientes.find((contacto) => contacto.id === trabajo.cliente_id)
-    || null;
+    && (!tenantId || trabajo.cliente.empresa_id === tenantId)
+    ? trabajo.cliente
+    : clientes.find(
+        (contacto) =>
+          contacto.id === trabajo.cliente_id &&
+          (!tenantId || contacto.empresa_id === tenantId)
+      ) || null;
 
-  const profesional = trabajo.profesional || null;
-  const trabajoItems = items.filter((item) => item.pedido_id === trabajo.id);
+  const profesional = trabajo.profesional
+    && (!tenantId || trabajo.profesional.empresa_id === tenantId)
+    ? trabajo.profesional
+    : null;
+
+  const relatedItems = items.filter(
+    (item) =>
+      item.pedido_id === trabajo.id &&
+      (!tenantId || item.empresa_id === tenantId)
+  );
+  const trabajoItems = relatedItems.length > 0 ? relatedItems : (trabajo.items || []);
 
   return {
     trabajo,
