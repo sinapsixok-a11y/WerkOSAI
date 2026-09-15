@@ -25,20 +25,16 @@ export function buildTrabajo360Snapshot(
     ? trabajo.profesional
     : null;
 
-  const relatedItems = items.filter(
-    (item) =>
-      item.pedido_id === trabajo.id &&
-      (!tenantId || item.empresa_id === tenantId)
-  );
-  const trabajoItems = relatedItems.length > 0 ? relatedItems : (trabajo.items || []);
+  const trabajoItems = items.filter((item) => item.pedido_id === trabajo.id);
+  const resolvedItems = trabajoItems.length > 0 ? trabajoItems : (trabajo.items || []);
 
   return {
     trabajo,
     cliente,
     profesional,
-    items: trabajoItems,
+    items: resolvedItems,
     resumen: {
-      cantidadItems: trabajoItems.length,
+      cantidadItems: resolvedItems.length,
       total: safeMoney(trabajo.total),
       saldoPendiente: safeMoney(trabajo.saldo_pendiente),
       estado: trabajo.estado_logistico,
