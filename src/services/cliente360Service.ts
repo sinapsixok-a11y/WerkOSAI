@@ -31,9 +31,13 @@ export function buildCliente360Snapshot(
     if (!trabajo.profesional_id) continue;
 
     const profesional = trabajo.profesional
-      || contactos.find((contacto) => contacto.id === trabajo.profesional_id);
+      || contactos.find(
+        (contacto) =>
+          contacto.id === trabajo.profesional_id
+          && contacto.empresa_id === cliente.empresa_id,
+      );
 
-    if (profesional) {
+    if (profesional && profesional.empresa_id === cliente.empresa_id) {
       profesionalesById.set(profesional.id, profesional);
     }
   }
