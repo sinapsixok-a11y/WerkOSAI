@@ -23,7 +23,12 @@ function context(overrides: Partial<TrabajoOperativoContext> = {}): TrabajoOpera
     } as TrabajoOperativoContext['cliente'],
     profesional: null,
     items: [
-      { id: 'item-1', pedido_id: 'trabajo-1', ambiente: 'Living', ancho_mm: 2000, alto_mm: 2200 },
+      {
+        id: 'item-1',
+        pedido_id: 'trabajo-1',
+        ambiente: 'Living',
+        detalle_tecnico: { ancho_mm: 2000, alto_mm: 2200 },
+      },
     ] as TrabajoOperativoContext['items'],
     etapas: [
       { id: 'etapa-1', empresa_id: 'empresa-1', pedido_id: 'trabajo-1', nombre: 'Producción', orden: 1, estado: 'en_curso' },
@@ -44,11 +49,7 @@ test('continuidad operativa: trabajo completo queda listo', () => {
 
 test('continuidad operativa: identifica faltantes críticos', () => {
   const result = evaluarContinuidadOperativa(
-    context({
-      cliente: null,
-      items: [],
-      etapas: [],
-    }),
+    context({ cliente: null, items: [], etapas: [] }),
   );
 
   assert.equal(result.listo, false);
@@ -61,8 +62,18 @@ test('continuidad operativa: exige medidas completas para todos los ítems', () 
   const result = evaluarContinuidadOperativa(
     context({
       items: [
-        { id: 'item-1', pedido_id: 'trabajo-1', ambiente: 'Living', ancho_mm: 2000, alto_mm: 2200 },
-        { id: 'item-2', pedido_id: 'trabajo-1', ambiente: 'Dormitorio' },
+        {
+          id: 'item-1',
+          pedido_id: 'trabajo-1',
+          ambiente: 'Living',
+          detalle_tecnico: { ancho_mm: 2000, alto_mm: 2200 },
+        },
+        {
+          id: 'item-2',
+          pedido_id: 'trabajo-1',
+          ambiente: 'Dormitorio',
+          detalle_tecnico: { ancho_mm: 0, alto_mm: 0 },
+        },
       ] as TrabajoOperativoContext['items'],
     }),
   );
