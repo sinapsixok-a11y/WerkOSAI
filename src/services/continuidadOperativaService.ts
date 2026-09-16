@@ -5,6 +5,7 @@
  * No decide permisos ni expone información sensible. Solo evalúa completitud
  * operativa a partir del contexto ya cargado.
  */
+import type { PedidoItem } from '../types/werkos';
 import type { TrabajoOperativoContext } from './operationalMemoryService';
 
 export interface ContinuidadOperativaResult {
@@ -23,13 +24,7 @@ export function evaluarContinuidadOperativa(
   if (context.items.length === 0) faltantes.push('ítems del trabajo');
   if (context.etapas.length === 0) faltantes.push('etapas operativas');
 
-  const itemsConMedidas = context.items.filter((item) => {
-    const detalle = item.detalle_tecnico;
-    return Number.isFinite(detalle?.ancho_mm)
-      && Number.isFinite(detalle?.alto_mm)
-      && detalle.ancho_mm > 0
-      && detalle.alto_mm > 0;
-  });
+  const itemsConMedidas = context.items.filter(hasCompleteMeasurements);
 
   if (context.items.length > 0 && itemsConMedidas.length < context.items.length) {
     faltantes.push('medidas completas de todos los ítems');
@@ -42,4 +37,17 @@ export function evaluarContinuidadOperativa(
     listo: faltantes.length === 0,
     faltantes,
   };
+}
+
+function hasCompleteMeasurements(item: PedidoItem): boolean {
+  const extended = item as PedidoItem & {
+    ancho_mm?: number;
+    alto_mm?: number;
+    detalle_tecnico?: { ancho_mm?: number; alto_mm?: number };
+  };
+
+  const ancho = extended.ancho_mm ?? extended.detalle_tecnico?.ancho_mm;
+  const alto = extended.alto_mm ?? extended.detalle_tecnico?.alto_mm;
+
+  return Number.isFinite(ancho) && Number.isFinite(alto) && ancho! > 0 && alto! > 0;
 }
