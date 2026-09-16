@@ -25,9 +25,9 @@ export function groupTrabajo360ItemsByAmbiente(items: PedidoItem[]): Trabajo360A
 }
 
 function hasCompleteMeasurements(item: PedidoItem): boolean {
-  const detalle = item.detalle_tecnico;
-  return Number.isFinite(detalle?.ancho_mm)
-    && Number.isFinite(detalle?.alto_mm)
-    && detalle.ancho_mm > 0
-    && detalle.alto_mm > 0;
+  const extended = item as PedidoItem & { ancho_mm?: number; alto_mm?: number };
+  const ancho = extended.ancho_mm ?? item.detalle_tecnico?.ancho_mm;
+  const alto = extended.alto_mm ?? item.detalle_tecnico?.alto_mm;
+
+  return Number.isFinite(ancho) && Number.isFinite(alto) && ancho! > 0 && alto! > 0;
 }
