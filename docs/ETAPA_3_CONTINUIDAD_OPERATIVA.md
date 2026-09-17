@@ -18,13 +18,13 @@ Cada evento pertenece explícitamente a una empresa y a un trabajo. Puede, cuand
 
 ## Regla de modificación/reingreso
 
-Una modificación o reingreso exige motivo y fecha/hora válida. La evidencia debe poder relacionarse con el evento o con el ítem afectado. No se reemplaza silenciosamente el historial anterior.
+Una modificación o reingreso exige motivo y fecha/hora válida. La evidencia puede relacionarse con el evento o con el ítem afectado. No se reemplaza silenciosamente el historial anterior.
 
 Ejemplo conceptual:
 
 > 10/09 15:42 — Se entrega ítem a Maxi para modificar. Motivo: medida incorrecta. Evidencia: foto del hueco/instalación.
 
-La fecha/hora debe ser generada por el sistema en el momento de registrar el evento; el usuario no debe tener que escribirla manualmente.
+La fecha/hora de un nuevo evento la genera el sistema en el momento de crearlo; el usuario no necesita escribirla manualmente.
 
 ## Transferencia
 
@@ -48,10 +48,10 @@ PostgreSQL Cloud conserva los eventos persistentes. IndexedDB/localStorage puede
 
 ## Persistencia
 
-La migración `003_werkos_continuidad_operativa.sql` agrega las tablas `continuidad_eventos` y `continuidad_evidencias`, con índices por empresa, trabajo, responsable e ítem.
+La migración `003_werkos_continuidad_operativa.sql` agrega `continuidad_eventos` y `continuidad_evidencias`, con índices por empresa, trabajo, responsable e ítem.
 
 Es aditiva e idempotente y no contiene seeds ni datos de pilotos.
 
 ## Criterio de cierre
 
-La etapa queda preparada a nivel de dominio y persistencia para transferencias, modificaciones, reingresos, evidencias, responsables y auditoría. La integración final de acciones de escritura con el backend autenticado debe respetar el mismo patrón de autorización de la API existente antes de habilitar estas acciones en producción.
+La etapa queda cerrada a nivel de **modelo de dominio, reglas, persistencia, proyección y cobertura de validación**. Las acciones de escritura contra la API autenticada quedan explícitamente fuera de este bloque hasta integrarlas con la misma autorización backend de la plataforma; no se habilitan acciones sensibles por frontend ni se considera completada una escritura de producción sin esa barrera.
