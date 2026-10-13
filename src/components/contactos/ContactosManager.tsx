@@ -369,44 +369,15 @@ export const ContactosManager: React.FC<ContactosManagerProps> = ({
     }
   };
 
-  // Add communication in drawer
-  const handleSaveCommunication = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedContactDetailId || !comResumen.trim()) {
-      alert('Por favor escribe un resumen de la comunicación.');
-      return;
-    }
-
-    werkosStore.addComunicacion(selectedContactDetailId, {
-      tipo: comTipo,
-      resumen: comResumen.trim(),
-      resultado: comResultado,
-      proxima_accion: comProximaAccion.trim() || undefined,
-      operario_nombre: activeOperario.nombre,
-    });
-
-    setComResumen('');
-    setComProximaAccion('');
-    setIsLogComModalOpen(false);
-    showToast('Comunicación registrada exitosamente en el historial del contacto.');
+  // Add communication in drawer — delegated to Cliente360Modal
+  const handleSaveCommunication = (_e: React.FormEvent) => {
+    _e.preventDefault();
+    // No-op: communication is now handled inside Cliente360Modal
   };
 
-  // Add quick custom field directly in drawer
+  // Add quick custom field directly in drawer — delegated to Cliente360Modal
   const handleAddDrawerCustomField = () => {
-    if (!selectedContactDetailId || !drawerNewFieldKey.trim() || !drawerNewFieldValue.trim()) {
-      alert('Ingresa el nombre del campo y su valor.');
-      return;
-    }
-
-    werkosStore.addCampoPersonalizado(selectedContactDetailId, {
-      clave: drawerNewFieldKey.trim(),
-      valor: drawerNewFieldValue.trim(),
-      tipo: 'texto',
-    });
-
-    setDrawerNewFieldKey('');
-    setDrawerNewFieldValue('');
-    showToast('Nuevo campo agregado a la ficha.');
+    // No-op: custom fields are now handled inside Cliente360Modal
   };
 
   // Filtered contacts list
@@ -1066,7 +1037,6 @@ export const ContactosManager: React.FC<ContactosManagerProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedContactDetailId(contacto.id);
-                        setActiveDrawerTab('historial');
                       }}
                       className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1"
                     >
@@ -1108,7 +1078,6 @@ export const ContactosManager: React.FC<ContactosManagerProps> = ({
                         <div
                           onClick={() => {
                             setSelectedContactDetailId(contacto.id);
-                            setActiveDrawerTab('historial');
                           }}
                           className="font-bold text-slate-900 hover:text-indigo-600 cursor-pointer"
                         >
@@ -1162,7 +1131,6 @@ export const ContactosManager: React.FC<ContactosManagerProps> = ({
                             type="button"
                             onClick={() => {
                               setSelectedContactDetailId(contacto.id);
-                              setActiveDrawerTab('historial');
                             }}
                             className="p-1 rounded text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                             title="Ver Ficha 360°"
@@ -1815,7 +1783,7 @@ export const ContactosManager: React.FC<ContactosManagerProps> = ({
       <Cliente360Modal
         isOpen={!!selectedContact}
         onClose={() => setSelectedContactDetailId(null)}
-        empresaId={store.getCurrentTenant?.()?.id || 'default_tenant'}
+        empresaId={werkosStore.getCurrentTenant?.()?.id || werkosStore.getCurrentEmpresaId()}
         clienteId={selectedContactDetailId || ''}
         onSelectContactoForQuote={onSelectContactoForQuote}
         onEditContact={handleOpenEditModal}

@@ -74,9 +74,10 @@ export const Cliente360Modal: React.FC<Cliente360ModalProps> = ({
 
   const { snapshot, loading, reload } = useCliente360Snapshot(empresaId, clienteId);
 
-  // Directly fallback to store to fetch transactions (financial tab was not strictly in snapshot)
   const store = werkosStore.getState();
-  const selectedContactTransactions = store.transaccionesCaja?.filter(tx => tx.entidad_id === clienteId) || [];
+  // Filter transactions linked to this client's orders
+  const clientOrderIds = new Set((snapshot?.trabajos || []).map(t => t.id));
+  const selectedContactTransactions = store.transacciones.filter(tx => clientOrderIds.has(tx.pedido_id));
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -340,9 +341,9 @@ export const Cliente360Modal: React.FC<Cliente360ModalProps> = ({
                         <span className="truncate">{ord.direccion_obra}</span>
                       </div>
 
-                      {ord.items && ord.items.length > 0 && (
+                      {(ord as any).items && (ord as any).items.length > 0 && (
                         <div className="bg-white p-2 rounded-lg border border-slate-200/80 text-[11px] space-y-1">
-                          {ord.items.map((item, idx) => (
+                          {((ord as any).items as Array<{ambiente: string; tipo_cortina: string; tela_codigo: string; precio_total: number}>).map((item, idx) => (
                             <div key={idx} className="flex items-center justify-between text-slate-600">
                               <span>• {item.ambiente}: {item.tipo_cortina.replace(/_/g, ' ')} ({item.tela_codigo})</span>
                               <span className="font-semibold text-slate-800">${item.precio_total.toLocaleString('es-AR')}</span>
@@ -607,17 +608,16 @@ export const Cliente360Modal: React.FC<Cliente360ModalProps> = ({
                       className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between text-xs"
                     >
                       <div>
-                        <span className="font-bold text-slate-800 block">{tx.concepto}</span>
+                        <span className="font-bold text-slate-800 block capitalize">
+                          {tx.destino.replace(/_/g, ' ')} — {tx.medio_pago.replace(/_/g, ' ')}
+                        </span>
                         <span className="text-[10px] text-slate-400">
-                          {new Date(tx.fecha).toLocaleDateString('es-AR')} • {tx.metodo_pago.toUpperCase()}
+                          {new Date(tx.creado_at).toLocaleDateString('es-AR')} • {tx.medio_pago.toUpperCase()}
+                          {tx.datos_comprobante?.notas && ` • ${tx.datos_comprobante.notas}`}
                         </span>
                       </div>
-                      <span
-                        className={`font-mono font-bold ${
-                          tx.tipo === 'ingreso' ? 'text-emerald-700' : 'text-rose-700'
-                        }`}
-                      >
-                        {tx.tipo === 'ingreso' ? '+' : '-'}${tx.monto.toLocaleString('es-AR')}
+                      <span className="font-mono font-bold text-emerald-700">
+                        +${tx.monto.toLocaleString('es-AR')}
                       </span>
                     </div>
                   ))}
