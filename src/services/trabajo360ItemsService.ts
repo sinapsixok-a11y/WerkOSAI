@@ -7,9 +7,7 @@ export interface Trabajo360AmbienteGroup {
 }
 
 /** Agrupa los ítems del trabajo por ambiente sin alterar las entidades originales. */
-export function groupTrabajo360ItemsByAmbiente(
-  items: PedidoItem[],
-): Trabajo360AmbienteGroup[] {
+export function groupTrabajo360ItemsByAmbiente(items: PedidoItem[]): Trabajo360AmbienteGroup[] {
   const groups = new Map<string, PedidoItem[]>();
 
   for (const item of items) {
@@ -22,11 +20,14 @@ export function groupTrabajo360ItemsByAmbiente(
   return Array.from(groups.entries()).map(([ambiente, groupedItems]) => ({
     ambiente,
     items: groupedItems,
-    medidasCompletas: groupedItems.every((item) => {
-      const detalle = (item as PedidoItem & { detalle_tecnico?: { ancho_mm?: number; alto_mm?: number } }).detalle_tecnico;
-      const ancho = item.ancho_mm ?? detalle?.ancho_mm;
-      const alto = item.alto_mm ?? detalle?.alto_mm;
-      return Number.isFinite(ancho) && Number.isFinite(alto) && (ancho as number) > 0 && (alto as number) > 0;
-    }),
+    medidasCompletas: groupedItems.every(hasCompleteMeasurements),
   }));
+}
+
+function hasCompleteMeasurements(item: PedidoItem): boolean {
+  const extended = item as PedidoItem & { ancho_mm?: number; alto_mm?: number };
+  const ancho = extended.ancho_mm ?? item.detalle_tecnico?.ancho_mm;
+  const alto = extended.alto_mm ?? item.detalle_tecnico?.alto_mm;
+
+  return Number.isFinite(ancho) && Number.isFinite(alto) && ancho! > 0 && alto! > 0;
 }

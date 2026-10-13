@@ -203,6 +203,21 @@ class WerkosApiClient {
     }
   }
 
+  public async getItemsByPedido(pedidoId: string, empresaId: string): Promise<any[]> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/pedidos/${encodeURIComponent(pedidoId)}/items`, {
+        headers: this.getHeaders(empresaId),
+      });
+
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      const data = await res.json();
+      return data.items || [];
+    } catch (err) {
+      console.warn('Error fetching items from API:', err);
+      return [];
+    }
+  }
+
   public async createPedido(pedido: Partial<Pedido>, empresaId: string): Promise<{ success: boolean; pedido?: Pedido; error?: string }> {
     try {
       const res = await fetch(`${API_BASE_URL}/api/v1/pedidos`, {

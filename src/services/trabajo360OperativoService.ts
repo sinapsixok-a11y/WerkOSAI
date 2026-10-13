@@ -1,7 +1,7 @@
 /**
  * Construye la proyección completa de Trabajo 360° a partir de las entidades
  * existentes. La memoria operativa sigue siendo la fuente de cálculo; esta
- * capa solamente compone una vista de lectura para la UI.
+ * capa compone una vista de lectura para la UI.
  */
 import type { Contacto, Pedido, PedidoItem } from '../types/werkos';
 import type { Trabajo360OperativoSnapshot } from '../types/trabajo360Operativo';
@@ -20,26 +20,22 @@ export function buildTrabajo360OperativoSnapshot(
   pagos: PagoOperativo[] = [],
 ): Trabajo360OperativoSnapshot {
   const base = buildTrabajo360Snapshot(trabajo, clientes, items);
-  const context = buildOperationalMemoryContext(
-    trabajo,
-    clientes,
-    items,
-    etapas,
-    pagos,
-  );
+  const context = buildOperationalMemoryContext(trabajo, clientes, items, etapas, pagos);
+
+  const resolvedItems = context.items.length > 0 ? context.items : base.items;
 
   return {
     ...base,
     cliente: context.cliente,
     profesional: context.profesional,
-    items: context.items.length > 0 ? context.items : base.items,
+    items: resolvedItems,
     etapas: context.etapas,
     pagos: context.pagos,
     totalPagado: context.totalPagado,
     saldoCalculado: context.saldoCalculado,
     resumen: {
       ...base.resumen,
-      cantidadItems: context.items.length > 0 ? context.items.length : base.items.length,
+      cantidadItems: resolvedItems.length,
       saldoPendiente: context.saldoCalculado,
     },
   };
