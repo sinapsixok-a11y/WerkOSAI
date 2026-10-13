@@ -37,6 +37,7 @@ import {
 import { werkosStore } from '../../services/store';
 import { botService } from '../../services/botService';
 import { Pedido, Contacto, ItemPedido } from '../../types/werkos';
+import { apiClient } from '../../services/apiClient';
 
 interface CustomerLookupModalProps {
   isOpen: boolean;
@@ -57,21 +58,34 @@ export const CustomerLookupModal: React.FC<CustomerLookupModalProps> = ({
   const [activeTab, setActiveTab] = useState<'logistica' | 'cotas_laser' | 'taller' | 'historial'>('logistica');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const allPedidos = werkosStore.getAllPedidos();
-  const allContactos = werkosStore.getTenantContactos();
+  const [allPedidos, setAllPedidos] = useState<Pedido[]>([]);
+  const [allContactos, setAllContactos] = useState<Contacto[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const tenant = werkosStore.getCurrentTenant();
 
-  // Focus on input when modal opens
+  // Fetch data when modal opens
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 50);
-      if (!selectedPedidoId && allPedidos.length > 0) {
-        setSelectedPedidoId(allPedidos[0].id);
-      }
+    if (isOpen && tenant?.id) {
+      setIsLoading(true);
+      Promise.all([
+        apiClient.getPedidos(tenant.id),
+        apiClient.getContactos(tenant.id)
+      ]).then(([pedidos, contactos]) => {
+        setAllPedidos(pedidos);
+        setAllContactos(contactos);
+        if (!selectedPedidoId && pedidos.length > 0) {
+          setSelectedPedidoId(pedidos[0].id);
+        }
+      }).catch(err => {
+        console.error('Error fetching data for lookup:', err);
+      }).finally(() => {
+        setIsLoading(false);
+        setTimeout(() => {
+          inputRef.current?.focus();
+        }, 50);
+      });
     }
-  }, [isOpen]);
+  }, [isOpen, tenant?.id]);
 
   // Global shortcut Cmd+K / Ctrl+K listener handled by parent or window
   useEffect(() => {
@@ -109,11 +123,20 @@ export const CustomerLookupModal: React.FC<CustomerLookupModalProps> = ({
     return allPedidos.find((p) => p.id === selectedPedidoId) || filteredResults[0] || null;
   }, [selectedPedidoId, filteredResults, allPedidos]);
 
-  const currentItems: ItemPedido[] = useMemo(() => {
-    if (!currentPedido) return [];
-    return werkosStore.getItemsByPedido(currentPedido.id);
-  }, [currentPedido]);
+  const [currentItems, setCurrentItems] = useState<ItemPedido[]>([]);
 
+  useEffect(() => {
+    if (currentPedido && tenant?.id) {
+      apiClient.getItemsByPedido(currentPedido.id, tenant.id).then(items => {
+        setCurrentItems(items);
+      }).catch(err => {
+        console.error('Error fetching items for lookup modal:', err);
+        setCurrentItems([]);
+      });
+    } else {
+      setCurrentItems([]);
+    }
+  }, [currentPedido?.id, tenant?.id]);
   const currentCliente: Contacto | undefined = useMemo(() => {
     if (!currentPedido) return undefined;
     return currentPedido.cliente || allContactos.find((c) => c.id === currentPedido.cliente_id);

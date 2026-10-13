@@ -486,6 +486,17 @@ app.post('/api/v1/pedidos', requireAuth, async (req: AuthenticatedRequest, res) 
   res.status(201).json(result);
 });
 
+app.get('/api/v1/pedidos/:id/items', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const pedidoId = req.params.id;
+  try {
+    const itemsRes = await db.query('SELECT * FROM pedido_items WHERE pedido_id = $1 AND empresa_id = $2', [pedidoId, empresaId]);
+    res.json({ success: true, items: itemsRes.rows });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Multitenant Contacts API
 app.get('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
   const empresaId = req.empresaId!;

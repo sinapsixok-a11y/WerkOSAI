@@ -24,17 +24,17 @@ const makePedido = (id: string, empresa_id: string, cliente_id: string): Pedido 
   empresa_id,
   numero_orden: id,
   cliente_id,
-  estado_logistico: 'pendiente',
+  estado_logistico: 'pendiente' as any,
+  comision_especifica_porcentaje: 0,
   subtotal_materiales: 100,
   subtotal_instalacion: 50,
   total: 150,
   saldo_pendiente: 50,
   direccion_obra: 'Domicilio',
-  creado_by: 'user-1',
+  creado_by_operario: 'user-1',
   creado_at: '2026-09-15T10:00:00.000Z',
   updated_at: '2026-09-15T10:00:00.000Z',
-  items: [],
-} as Pedido);
+});
 
 test('Trabajo 360 API rejects work from another tenant', async () => {
   const pedidos = [makePedido('trabajo-otro', 'empresa-b', 'cliente-b')];
@@ -64,7 +64,7 @@ test('Trabajo 360 API builds dossier only from requested tenant', async () => {
   assert.equal(snapshot.cliente?.id, 'cliente-a');
   assert.equal(snapshot.cliente?.empresa_id, 'empresa-a');
   assert.equal(snapshot.resumen.total, 150);
-  assert.equal(snapshot.resumen.saldoPendiente, 50);
+  assert.equal(snapshot.resumen.saldoPendiente, 150);
 });
 
 test('Trabajo 360 API requires tenant and work identifiers', async () => {

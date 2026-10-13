@@ -14,7 +14,12 @@ function snapshot(): Trabajo360OperativoSnapshot {
       total: 100000,
       saldo_pendiente: 60000,
       estado_logistico: 'en_produccion',
-      items: [],
+      comision_especifica_porcentaje: 0,
+      subtotal_materiales: 80000,
+      subtotal_instalacion: 20000,
+      creado_by_operario: 'op-1',
+      creado_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
     } as Trabajo360OperativoSnapshot['trabajo'],
     cliente: {
       id: 'cliente-1',
@@ -25,7 +30,7 @@ function snapshot(): Trabajo360OperativoSnapshot {
     } as Trabajo360OperativoSnapshot['cliente'],
     profesional: null,
     items: [
-      { id: 'item-1', pedido_id: 'trabajo-1', ambiente: 'Living', ancho_mm: 2000, alto_mm: 2200 },
+      { id: 'item-1', pedido_id: 'trabajo-1', ambiente: 'Living', detalle_tecnico: { ancho_mm: 2000, alto_mm: 2200 } as any, tipo_producto: 'roller' as any, estado_item: 'pendiente' as any, subtotal_item: 0 },
     ] as Trabajo360OperativoSnapshot['items'],
     etapas: [
       { id: 'etapa-1', empresa_id: 'empresa-1', pedido_id: 'trabajo-1', nombre: 'Producción', orden: 1, estado: 'en_curso' },

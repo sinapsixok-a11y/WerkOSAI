@@ -26,7 +26,7 @@ export function buildTrabajo360Snapshot(
     : null;
 
   const trabajoItems = items.filter((item) => item.pedido_id === trabajo.id);
-  const resolvedItems = trabajoItems.length > 0 ? trabajoItems : (trabajo.items || []);
+  const resolvedItems = trabajoItems;
 
   return {
     trabajo,

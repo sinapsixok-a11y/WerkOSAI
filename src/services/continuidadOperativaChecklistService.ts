@@ -17,8 +17,8 @@ export function buildContinuidadOperativaChecklist(
   context: TrabajoOperativoContext,
 ): ContinuidadOperativaChecklistItem[] {
   const itemsConMedidas = context.items.filter((item) => {
-    const ancho = item.ancho_mm;
-    const alto = item.alto_mm;
+    const ancho = item.detalle_tecnico?.ancho_mm;
+    const alto = item.detalle_tecnico?.alto_mm;
     return Number.isFinite(ancho) && Number.isFinite(alto) && ancho! > 0 && alto! > 0;
   });
 

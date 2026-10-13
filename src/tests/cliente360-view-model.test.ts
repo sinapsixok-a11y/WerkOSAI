@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
 import type { Cliente360Snapshot } from '../types/cliente360';
 import { buildCliente360ViewModel } from '../services/cliente360ViewModel';
 
@@ -28,23 +29,21 @@ const snapshot: Cliente360Snapshot = {
   },
 };
 
-describe('buildCliente360ViewModel', () => {
-  it('keeps financial summary for authorized users', () => {
-    const model = buildCliente360ViewModel(snapshot, true);
+test('buildCliente360ViewModel keeps financial summary for authorized users', () => {
+  const model = buildCliente360ViewModel(snapshot, true);
 
-    expect(model.resumen).toEqual(snapshot.resumen);
+  assert.deepEqual(model.resumen, snapshot.resumen);
+});
+
+test('buildCliente360ViewModel removes financial fields for unauthorized users', () => {
+  const model = buildCliente360ViewModel(snapshot, false);
+
+  assert.deepEqual(model.resumen, {
+    totalTrabajos: 2,
+    trabajosActivos: 1,
+    trabajosFinalizados: 1,
   });
-
-  it('removes financial fields for unauthorized users', () => {
-    const model = buildCliente360ViewModel(snapshot, false);
-
-    expect(model.resumen).toEqual({
-      totalTrabajos: 2,
-      trabajosActivos: 1,
-      trabajosFinalizados: 1,
-    });
-    expect(model.resumen).not.toHaveProperty('totalVendido');
-    expect(model.resumen).not.toHaveProperty('totalCobrado');
-    expect(model.resumen).not.toHaveProperty('saldoPendiente');
-  });
+  assert.equal('totalVendido' in model.resumen, false);
+  assert.equal('totalCobrado' in model.resumen, false);
+  assert.equal('saldoPendiente' in model.resumen, false);
 });
