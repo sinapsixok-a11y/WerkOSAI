@@ -497,6 +497,113 @@ app.get('/api/v1/pedidos/:id/items', requireAuth, async (req: AuthenticatedReque
   }
 });
 
+
+// ─── P0: Cambio de estado logístico (Kanban drag-drop, Taller, Pipeline) ─────
+app.patch('/api/v1/pedidos/:id/estado', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const pedidoId = req.params.id;
+  const { nuevo_estado, notas_auditoria } = req.body;
+
+  if (!nuevo_estado) {
+    return res.status(400).json({ success: false, error: 'nuevo_estado requerido' });
+  }
+
+  try {
+    const result = await db.query(
+      `UPDATE pedidos
+       SET estado_logistico = $1, updated_at = NOW()
+       WHERE id = $2 AND empresa_id = $3
+       RETURNING id, numero_orden, estado_logistico, updated_at`,
+      [nuevo_estado, pedidoId, empresaId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+    }
+
+    await auditService.logEvent(empresaId, req.user?.userId || 'sistema', 'CAMBIO_ESTADO', 'pedido', pedidoId, {
+      nuevo_estado,
+      notas_auditoria: notas_auditoria || `Estado cambiado a ${nuevo_estado}`,
+    });
+
+    res.json({ success: true, pedido: result.rows[0] });
+  } catch (err: any) {
+    console.error('[PATCH /pedidos/:id/estado]', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─── P0: Registrar pago / transacción de caja ────────────────────────────────
+app.post('/api/v1/pagos', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const userId = req.user?.userId || 'op-001';
+  const { pedido_id, monto, destino, medio_pago, datos_comprobante } = req.body;
+
+  if (!pedido_id || !monto || !destino || !medio_pago) {
+    return res.status(400).json({ success: false, error: 'pedido_id, monto, destino y medio_pago son requeridos' });
+  }
+
+  try {
+    const pedidoCheck = await db.query(
+      'SELECT id FROM pedidos WHERE id = $1 AND empresa_id = $2',
+      [pedido_id, empresaId]
+    );
+    if (pedidoCheck.rows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
+    }
+
+    const txResult = await db.query(
+      `INSERT INTO transacciones_caja
+         (id, empresa_id, pedido_id, monto, destino, medio_pago, datos_comprobante, creado_by, creado_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, NOW())
+       RETURNING *`,
+      [empresaId, pedido_id, monto, destino, medio_pago, JSON.stringify(datos_comprobante || {}), userId]
+    );
+
+    await db.query(
+      `UPDATE pedidos
+       SET saldo_pendiente = GREATEST(0, saldo_pendiente - $1), updated_at = NOW()
+       WHERE id = $2 AND empresa_id = $3`,
+      [monto, pedido_id, empresaId]
+    );
+
+    await auditService.logEvent(empresaId, userId, 'PAGO_REGISTRADO', 'transaccion', txResult.rows[0].id, {
+      monto, destino, medio_pago,
+    });
+
+    res.status(201).json({ success: true, transaccion: txResult.rows[0] });
+  } catch (err: any) {
+    console.error('[POST /pagos]', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─── P0: Consultar pagos de un pedido ────────────────────────────────────────
+app.get('/api/v1/pagos/:pedidoId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const pedidoId = req.params.pedidoId;
+  try {
+    const result = await db.query(
+      'SELECT * FROM transacciones_caja WHERE pedido_id = $1 AND empresa_id = $2 ORDER BY creado_at DESC',
+      [pedidoId, empresaId]
+    );
+    res.json({ success: true, transacciones: result.rows });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─── P0: Editar contacto existente ───────────────────────────────────────────
+app.put('/api/v1/contactos/:id', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const empresaId = req.empresaId!;
+  const contactoId = req.params.id;
+  const result = await contactService.updateContacto(contactoId, req.body, empresaId);
+  if (!result.success) {
+    return res.status(400).json(result);
+  }
+  res.json(result);
+});
+
 // Multitenant Contacts API
 app.get('/api/v1/contactos', requireAuth, async (req: AuthenticatedRequest, res) => {
   const empresaId = req.empresaId!;

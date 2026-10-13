@@ -3,6 +3,7 @@
 SaaS ERP especializado para negocios de cortinas, persianas y toldos.
 
 [![Netlify Status](https://api.netlify.com/api/v1/badges/werkos-ai-app.netlify.app/deploy-status)](https://app.netlify.com/sites/werkos-ai-app/deploys)
+[![codecov](https://codecov.io/gh/yourusername/yourrepo/branch/main/graph/badge.svg)](https://codecov.io/gh/yourusername/yourrepo)
 
 ## Producción & Deploy Continuo
 

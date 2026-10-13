@@ -1,7 +1,7 @@
 /**
  * @license
- * WerkOS - Simulador Visual de Cortinas sobre Foto de la Ventana en Obra
- * Permite visualizar telas (Blackout, Sunscreen 1%/5%, Doble Roller, Tradicional) con caída y opacidad real
+ * WerkOS - Simulador Visual de Cortinas (Demo Mode)
+ * NOTE: This component is currently a demo placeholder. Future implementation will replace simulation with real GPS, photo upload, pricing, and webhook integration.
  */
 
 import React, { useState, useRef } from 'react';

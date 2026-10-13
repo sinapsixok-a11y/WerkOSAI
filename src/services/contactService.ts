@@ -80,6 +80,74 @@ class ContactService {
       return { success: false, error: 'Error al insertar contacto en base de datos: ' + err.message };
     }
   }
+  public async updateContacto(
+    contactoId: string,
+    contactoData: Partial<Contacto>,
+    empresaId: string,
+    executor: QueryExecutor = db
+  ): Promise<{ success: boolean; contacto?: Contacto; error?: string }> {
+    try {
+      // Campos actualizables
+      const allowedFields: (keyof Contacto)[] = [
+        'nombre', 'apellido', 'telefono', 'email',
+        'direccion', 'tipo_contacto', 'condicion_iva', 'notas',
+      ];
+
+      const setClauses: string[] = [];
+      const values: any[] = [];
+      let paramIdx = 1;
+
+      for (const field of allowedFields) {
+        if (contactoData[field] !== undefined) {
+          setClauses.push(`${field} = $${paramIdx}`);
+          values.push(contactoData[field]);
+          paramIdx++;
+        }
+      }
+
+      if (setClauses.length === 0) {
+        return { success: false, error: 'No se proporcionaron campos para actualizar' };
+      }
+
+      // Siempre actualizar updated_at
+      setClauses.push(`updated_at = CURRENT_TIMESTAMP`);
+
+      values.push(contactoId);
+      values.push(empresaId);
+
+      const sql = `UPDATE contactos SET ${setClauses.join(', ')}
+         WHERE id = $${paramIdx} AND empresa_id = $${paramIdx + 1}
+         RETURNING *`;
+
+      const res = await executor.query(sql, values);
+
+      if (res.rows.length === 0) {
+        return { success: false, error: 'Contacto no encontrado' };
+      }
+
+      const row = res.rows[0];
+      const updated: Contacto = {
+        id: row.id,
+        empresa_id: row.empresa_id,
+        nombre: row.nombre,
+        apellido: row.apellido || '',
+        telefono: row.telefono,
+        email: row.email,
+        direccion: row.direccion,
+        tipo_contacto: row.tipo_contacto || 'cliente_final',
+        comision_base_porcentaje: 0,
+        condicion_iva: row.condicion_iva || 'consumidor_final',
+        notas: row.notas || '',
+        creado_at: row.creado_at || new Date().toISOString(),
+        updated_at: row.updated_at || new Date().toISOString(),
+      };
+
+      return { success: true, contacto: updated };
+    } catch (err: any) {
+      console.error('Error en ContactService.updateContacto:', err);
+      return { success: false, error: 'Error al actualizar contacto: ' + err.message };
+    }
+  }
 }
 
 export const contactService = new ContactService();
