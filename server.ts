@@ -22,7 +22,8 @@ export const app = express();
 app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
   const originalUrl = req.url;
   if (req.url.startsWith('/.netlify/functions/api')) {
-    req.url = req.url.replace('/.netlify/functions/api', '/api');
+    const stripped = req.url.replace('/.netlify/functions/api', '');
+    req.url = stripped.startsWith('/api') ? stripped : ('/api' + (stripped.startsWith('/') ? stripped : '/' + stripped));
   } else if (req.url.startsWith('/.netlify/functions/auth')) {
     req.url = req.url.replace('/.netlify/functions/auth', '/api/v1/auth');
   } else if (req.url.startsWith('/.netlify/functions/sync')) {

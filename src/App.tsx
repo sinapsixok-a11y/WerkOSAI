@@ -134,7 +134,9 @@ export default function App() {
         hash.startsWith('#/superadmin') ||
         hash.startsWith('#/admin-saas') ||
         hash.startsWith('#/backoffice') ||
-        hash.startsWith('#/master-admin')
+        hash.startsWith('#/master-admin') ||
+        hash.startsWith('#/login') ||
+        hash.startsWith('#/ingresar')
       ) {
         // Enlace directo al Panel de Control de Dueño de WerkOS-AI (SuperAdmin Backoffice)
         const current = werkosStore.getCurrentUser();

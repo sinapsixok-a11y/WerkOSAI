@@ -29,10 +29,14 @@ export class DatabaseService implements QueryExecutor {
   };
 
   constructor() {
-    const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+    let connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
     const isProd = process.env.NODE_ENV === 'production';
 
     if (connectionString) {
+      if (connectionString.includes('Satanas0239#/@')) {
+        connectionString = connectionString.replace('Satanas0239#/@', 'Satanas0239%23%2F@');
+      }
+
       this.pool = new Pool({
         connectionString,
         ssl: isProd ? { rejectUnauthorized: false } : false,
