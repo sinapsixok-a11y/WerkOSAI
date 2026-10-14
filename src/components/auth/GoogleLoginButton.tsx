@@ -20,19 +20,8 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ onSuccess,
     }
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || ''}/api/v1/auth/google`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ credential: credentialResponse.credential }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.user) {
-        // Store token via apiClient for future requests
-        if (data.token) {
-          apiClient.setToken(data.token);
-        }
+      const data = await apiClient.loginWithGoogle(credentialResponse.credential);
+      if (data.success && data.user) {
         werkosStore?.setCurrentUser?.(data.user);
         onSuccess(data.user);
       } else {

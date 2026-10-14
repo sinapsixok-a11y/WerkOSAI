@@ -78,3 +78,8 @@ test('loginWithGoogle rechaza de forma amigable si GOOGLE_CLIENT_ID no está con
     if (origVite) process.env.VITE_GOOGLE_CLIENT_ID = origVite;
   }
 });
+
+test('apiClient dispone del método loginWithGoogle para autenticación unificada', async () => {
+  const { apiClient } = await import('../services/apiClient');
+  assert.equal(typeof apiClient.loginWithGoogle, 'function');
+});

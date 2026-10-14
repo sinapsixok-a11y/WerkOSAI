@@ -100,6 +100,24 @@ class WerkosApiClient {
     }
   }
 
+  public async loginWithGoogle(credential: string): Promise<AuthLoginResponse> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/google`, {
+        method: 'POST',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ credential }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.token) {
+        this.setToken(data.token);
+      }
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Sin conexión con el servidor de autenticación' };
+    }
+  }
+
   public async getMe(): Promise<AuthLoginResponse> {
     if (!this.token) {
       return { success: false, error: 'Sin sesión (token ausente)' };

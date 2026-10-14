@@ -351,10 +351,13 @@ class AuthService {
         return { success: false, error: 'Token de Google inválido' };
       }
 
+      const gEmail = gPayload.email.trim().toLowerCase();
+      const isSuperAdminEmail = gEmail === 'workos1974@gmail.com' || gEmail === 'admin@werkos.app';
+
       // 1. Buscar usuario existente
       const existing = await db.query(
-        'SELECT id, empresa_id, nombre, email, rol, activo FROM usuarios WHERE email = $1',
-        [gPayload.email]
+        'SELECT id, empresa_id, nombre, email, rol, cargo, avatar_color, activo FROM usuarios WHERE LOWER(email) = $1',
+        [gEmail]
       );
 
       let userRow: any;
@@ -366,36 +369,29 @@ class AuthService {
         if (!userRow.activo) {
           return { success: false, error: 'Usuario inactivo' };
         }
-        activeRole = userRow.rol;
+        if (isSuperAdminEmail) {
+          activeRole = 'superadmin';
+          userRow.rol = 'superadmin';
+        } else {
+          activeRole = userRow.rol;
+        }
       } else {
         // El usuario NO existe
-        // 2. Buscar invitación pendiente
-        const invRes = await db.query(
-          "SELECT id, empresa_id, rol FROM invitaciones WHERE email = $1 AND estado = 'pendiente' AND expira_at > NOW() LIMIT 1",
-          [gPayload.email]
-        );
+        if (isSuperAdminEmail) {
+          // CASO SAAS OWNER: Dueño y Fundador de WerkOS-AI registrándose con Google
+          const rid = () => Math.random().toString(36).substring(2, 12);
+          const newUserId = 'usr-superadmin-' + rid();
+          const newMemId = 'mem-superadmin-' + rid();
 
-        const rid = () => Math.random().toString(36).substring(2, 12);
-        const newUserId = 'usr-' + rid();
-        const newMemId = 'mem-' + rid();
-
-        if (invRes.rows.length > 0) {
-          // CASO 2: El usuario NO existe, pero hay invitación pendiente
-          const invitacion = invRes.rows[0];
-          
           await db.query('BEGIN');
           try {
             await db.query(
-              'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
-              [newUserId, invitacion.empresa_id, gPayload.name || gPayload.email, gPayload.email, 'google-oauth-' + rid(), invitacion.rol]
+              'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, cargo, avatar_color, activo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)',
+              [newUserId, 'emp-001', gPayload.name || 'Diego (Dueño WerkOS-AI)', gEmail, 'google-oauth-' + rid(), 'superadmin', 'Dueño & Propietario Plataforma WerkOS-AI', '#4f46e5']
             );
             await db.query(
               'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
-              [newMemId, newUserId, invitacion.empresa_id, invitacion.rol, 'active']
-            );
-            await db.query(
-              "UPDATE invitaciones SET estado='aceptada', aceptada_at=NOW(), aceptada_por=$1 WHERE id=$2",
-              [newUserId, invitacion.id]
+              [newMemId, newUserId, 'emp-001', 'superadmin', 'active']
             );
             await db.query('COMMIT');
           } catch (e) {
@@ -405,47 +401,94 @@ class AuthService {
 
           userRow = {
             id: newUserId,
-            empresa_id: invitacion.empresa_id,
-            nombre: gPayload.name || gPayload.email,
-            email: gPayload.email,
-            rol: invitacion.rol,
+            empresa_id: 'emp-001',
+            nombre: gPayload.name || 'Diego (Dueño WerkOS-AI)',
+            email: gEmail,
+            rol: 'superadmin',
+            cargo: 'Dueño & Propietario Plataforma WerkOS-AI',
+            avatar_color: '#4f46e5',
             activo: true,
           };
-          activeRole = invitacion.rol;
+          activeRole = 'superadmin';
         } else {
-          // CASO 3: El usuario NO existe, NO hay invitación (REGISTRO NUEVO)
-          const newEmpresaId = 'emp-' + rid();
-          const nombreComercial = 'Empresa de ' + (gPayload.name || gPayload.email);
+          // 2. Buscar invitación pendiente
+          const invRes = await db.query(
+            "SELECT id, empresa_id, rol FROM invitaciones WHERE LOWER(email) = $1 AND estado = 'pendiente' AND expira_at > NOW() LIMIT 1",
+            [gEmail]
+          );
 
-          await db.query('BEGIN');
-          try {
-            await db.query(
-              'INSERT INTO empresas (id, nombre_comercial, plan_suscripcion) VALUES ($1, $2, $3)',
-              [newEmpresaId, nombreComercial, 'starter']
-            );
-            await db.query(
-              'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
-              [newUserId, newEmpresaId, gPayload.name || gPayload.email, gPayload.email, 'google-oauth-' + rid(), 'owner']
-            );
-            await db.query(
-              'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
-              [newMemId, newUserId, newEmpresaId, 'owner', 'active']
-            );
-            await db.query('COMMIT');
-          } catch (e) {
-            await db.query('ROLLBACK');
-            throw e;
+          const rid = () => Math.random().toString(36).substring(2, 12);
+          const newUserId = 'usr-' + rid();
+          const newMemId = 'mem-' + rid();
+
+          if (invRes.rows.length > 0) {
+            // CASO 2: El usuario NO existe, pero hay invitación pendiente
+            const invitacion = invRes.rows[0];
+            
+            await db.query('BEGIN');
+            try {
+              await db.query(
+                'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
+                [newUserId, invitacion.empresa_id, gPayload.name || gEmail, gEmail, 'google-oauth-' + rid(), invitacion.rol]
+              );
+              await db.query(
+                'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
+                [newMemId, newUserId, invitacion.empresa_id, invitacion.rol, 'active']
+              );
+              await db.query(
+                "UPDATE invitaciones SET estado='aceptada', aceptada_at=NOW(), aceptada_por=$1 WHERE id=$2",
+                [newUserId, invitacion.id]
+              );
+              await db.query('COMMIT');
+            } catch (e) {
+              await db.query('ROLLBACK');
+              throw e;
+            }
+
+            userRow = {
+              id: newUserId,
+              empresa_id: invitacion.empresa_id,
+              nombre: gPayload.name || gEmail,
+              email: gEmail,
+              rol: invitacion.rol,
+              activo: true,
+            };
+            activeRole = invitacion.rol;
+          } else {
+            // CASO 3: El usuario NO existe, NO hay invitación (REGISTRO NUEVO DE TALLER)
+            const newEmpresaId = 'emp-' + rid();
+            const nombreComercial = 'Empresa de ' + (gPayload.name || gEmail);
+
+            await db.query('BEGIN');
+            try {
+              await db.query(
+                'INSERT INTO empresas (id, nombre_comercial, plan_suscripcion) VALUES ($1, $2, $3)',
+                [newEmpresaId, nombreComercial, 'starter']
+              );
+              await db.query(
+                'INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, rol, activo) VALUES ($1, $2, $3, $4, $5, $6, true)',
+                [newUserId, newEmpresaId, gPayload.name || gEmail, gEmail, 'google-oauth-' + rid(), 'owner']
+              );
+              await db.query(
+                'INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado) VALUES ($1, $2, $3, $4, $5)',
+                [newMemId, newUserId, newEmpresaId, 'owner', 'active']
+              );
+              await db.query('COMMIT');
+            } catch (e) {
+              await db.query('ROLLBACK');
+              throw e;
+            }
+
+            userRow = {
+              id: newUserId,
+              empresa_id: newEmpresaId,
+              nombre: gPayload.name || gEmail,
+              email: gEmail,
+              rol: 'owner',
+              activo: true,
+            };
+            activeRole = 'owner';
           }
-
-          userRow = {
-            id: newUserId,
-            empresa_id: newEmpresaId,
-            nombre: gPayload.name || gPayload.email,
-            email: gPayload.email,
-            rol: 'owner',
-            activo: true,
-          };
-          activeRole = 'owner';
         }
       }
 
@@ -479,12 +522,14 @@ class AuthService {
       const userAuth: UsuarioAuth = {
         id: userRow.id,
         empresa_id: userRow.empresa_id,
-        empresa_nombre: empresaNombre,
+        empresa_nombre: activeRole === 'superadmin' ? 'WerkOS-AI Plataforma SaaS' : empresaNombre,
         nombre: userRow.nombre,
         email: userRow.email,
         rol: activeRole as any,
-        avatar_color: '#3b82f6',
-        cargo: activeRole === 'owner' ? 'Dueño / Administrador' : 'Empleado',
+        avatar_color: userRow.avatar_color || (activeRole === 'superadmin' ? '#4f46e5' : '#3b82f6'),
+        cargo: activeRole === 'superadmin'
+          ? 'Dueño & Propietario Plataforma WerkOS-AI'
+          : (activeRole === 'owner' ? 'Dueño / Administrador' : (userRow.cargo || 'Empleado')),
         ultimo_login: new Date().toISOString(),
       };
 
