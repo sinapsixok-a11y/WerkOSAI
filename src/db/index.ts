@@ -24,6 +24,8 @@ export class DatabaseService implements QueryExecutor {
     pedido_items: [],
     sync_events: [],
     audit_logs: [],
+    invitaciones: [],
+    pagos: [],
   };
 
   constructor() {
@@ -203,6 +205,51 @@ export class DatabaseService implements QueryExecutor {
           detalle_tecnico_json TEXT,
           creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
         );
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+          id SERIAL PRIMARY KEY,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          usuario_id VARCHAR(64),
+          accion TEXT NOT NULL,
+          entidad VARCHAR(64),
+          entidad_id VARCHAR(128),
+          detalles TEXT,
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS invitaciones (
+          id VARCHAR(64) PRIMARY KEY,
+          token VARCHAR(128) NOT NULL UNIQUE,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          invitado_por VARCHAR(64) NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+          email VARCHAR(255),
+          rol VARCHAR(32) NOT NULL DEFAULT 'vendedor',
+          nombre_sugerido VARCHAR(255),
+          estado VARCHAR(32) NOT NULL DEFAULT 'pendiente',
+          expira_at TIMESTAMPTZ NOT NULL,
+          aceptada_at TIMESTAMPTZ,
+          aceptada_por VARCHAR(64) REFERENCES usuarios(id) ON DELETE SET NULL,
+          creado_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS pagos (
+          id VARCHAR(64) PRIMARY KEY,
+          empresa_id VARCHAR(64) NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+          pedido_id VARCHAR(64) NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
+          cliente_id VARCHAR(64) REFERENCES contactos(id) ON DELETE SET NULL,
+          monto NUMERIC(12,2) NOT NULL CHECK (monto > 0),
+          moneda VARCHAR(8) NOT NULL DEFAULT 'ARS',
+          medio_pago VARCHAR(64),
+          fecha_pago TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          referencia TEXT,
+          observaciones TEXT,
+          creado_por VARCHAR(64),
+          creado_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_invitaciones_token ON invitaciones(token);
+        CREATE INDEX IF NOT EXISTS idx_invitaciones_empresa ON invitaciones(empresa_id);
+        CREATE INDEX IF NOT EXISTS idx_pagos_empresa_pedido ON pagos(empresa_id, pedido_id);
       `);
     } finally {
       client.release();
