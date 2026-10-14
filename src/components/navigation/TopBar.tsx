@@ -105,6 +105,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, []);
 
   const isStrictlyInstaller = werkosStore.isCurrentStrictlyInstaller();
+  const isSuperAdmin = werkosStore.getCurrentUser()?.rol === 'superadmin';
 
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-2xs">
@@ -183,16 +184,18 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           {/* Action Zone: SuperAdmin, Mi Plan, Operario PIN & Quick Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* SuperAdmin Backoffice Button */}
-            <button
-              type="button"
-              onClick={onOpenSuperAdmin}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-800 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-              title="Modo SuperAdmin (Backoffice de WerkOS)"
-            >
-              <Crown className="w-3.5 h-3.5 text-purple-600" />
-              <span className="hidden md:inline">SuperAdmin</span>
-            </button>
+            {/* SuperAdmin Backoffice Button (SuperAdmin role only) */}
+            {isSuperAdmin && onOpenSuperAdmin && (
+              <button
+                type="button"
+                onClick={onOpenSuperAdmin}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-800 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+                title="Modo SuperAdmin (Backoffice de WerkOS)"
+              >
+                <Crown className="w-3.5 h-3.5 text-purple-600" />
+                <span className="hidden md:inline">SuperAdmin</span>
+              </button>
+            )}
 
             {/* Mi Plan Button */}
             <button

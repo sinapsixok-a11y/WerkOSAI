@@ -2994,7 +2994,7 @@ class WerkosStore {
       'nuevo_contacto_creado',
       'baja',
       `Nuevo Contacto Registrado`,
-      `${newContacto.nombre} (${newContacto.categoria_rol.toUpperCase()} - ${newContacto.tipo_contacto.replace(/_/g, ' ')}) agregado al directorio.`,
+      `${newContacto.nombre} (${newContacto.categoria_rol.toUpperCase()} - ${(newContacto.tipo_contacto || 'cliente').replace(/_/g, ' ')}) agregado al directorio.`,
       newContacto.id,
       'contacto' as any
     );

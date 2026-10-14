@@ -28,13 +28,19 @@ import {
   ExternalLink,
   ChevronRight,
   Filter,
+  ShieldCheck,
+  FileText,
+  X,
+  Phone,
+  Mail,
+  MapPin,
 } from 'lucide-react';
 import { EmpresaTenant, PlanTierId, EstadoSuscripcion } from '../../types/werkos';
 import { PLANS_CATALOG } from '../../services/dbSeed';
 import { werkosStore } from '../../services/store';
 
 interface SuperAdminBackofficeProps {
-  onSwitchTenant: (empresaId: string) => void;
+  onSwitchTenant?: (empresaId: string) => void;
   onExitSuperAdmin: () => void;
 }
 
@@ -49,7 +55,7 @@ export const SuperAdminBackoffice: React.FC<SuperAdminBackofficeProps> = ({
 
   // Modal actions
   const [selectedTenant, setSelectedTenant] = useState<EmpresaTenant | null>(null);
-  const [actionModal, setActionModal] = useState<'suspend' | 'change_plan' | 'extend_trial' | 'create_tenant' | null>(null);
+  const [actionModal, setActionModal] = useState<'suspend' | 'change_plan' | 'extend_trial' | 'create_tenant' | 'view_summary' | null>(null);
   const [suspendMotivo, setSuspendMotivo] = useState('Falta de pago de suscripción mensual recurrente');
   const [newPlanSelection, setNewPlanSelection] = useState<PlanTierId>('pro');
   const [extraTrialDays, setExtraTrialDays] = useState<number>(14);
@@ -127,11 +133,6 @@ export const SuperAdminBackoffice: React.FC<SuperAdminBackofficeProps> = ({
     setActionModal(null);
     setNewNombre('');
     setNewOwnerEmail('');
-  };
-
-  const handleImpersonate = (tenant: EmpresaTenant) => {
-    werkosStore.switchTenant(tenant.id);
-    onSwitchTenant(tenant.id);
   };
 
   return (
@@ -388,15 +389,18 @@ export const SuperAdminBackoffice: React.FC<SuperAdminBackofficeProps> = ({
                     {/* Actions */}
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* Impersonate */}
+                        {/* View Account Summary (Privacy Safe) */}
                         <button
                           type="button"
-                          onClick={() => handleImpersonate(tenant)}
-                          title="Impersonar / Entrar al Workspace del Taller"
-                          className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                          onClick={() => {
+                            setSelectedTenant(tenant);
+                            setActionModal('view_summary');
+                          }}
+                          title="Ver Resumen de Cuenta SaaS (Protección de Privacidad)"
+                          className="px-2.5 py-1 rounded bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
-                          <Eye className="w-3 h-3 text-amber-400" />
-                          <span className="hidden sm:inline">Entrar</span>
+                          <Eye className="w-3 h-3 text-indigo-400" />
+                          <span>Resumen</span>
                         </button>
 
                         {/* Change Plan */}
@@ -687,6 +691,265 @@ export const SuperAdminBackoffice: React.FC<SuperAdminBackofficeProps> = ({
           </div>
         </div>
       )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: VIEW ACCOUNT SUMMARY (STRICT PRIVACY - NO PRIVATE DATA)       */}
+      {/* ==================================================================== */}
+      {actionModal === 'view_summary' && selectedTenant && (() => {
+        const tenantPlan = PLANS_CATALOG.find((p) => p.id === selectedTenant.plan_tier);
+        const facturas = werkosStore.getTenantFacturas(selectedTenant.id);
+        const isSuspended = !selectedTenant.activo || selectedTenant.estado_suscripcion === 'suspended';
+        const isTrial = selectedTenant.estado_suscripcion === 'trialing';
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+            <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+              {/* Header */}
+              <div className="flex items-start justify-between border-b border-slate-800 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-400 flex items-center justify-center font-black">
+                    <Building2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-extrabold text-white text-base">
+                        {selectedTenant.nombre_comercial}
+                      </h3>
+                      {isSuspended ? (
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                          Suspendida
+                        </span>
+                      ) : isTrial ? (
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          Prueba ({selectedTenant.dias_trial_restantes || 14} días)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          Activa
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                      ID Tenant: {selectedTenant.id} • CUIT: {selectedTenant.cuit}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionModal(null);
+                    setSelectedTenant(null);
+                  }}
+                  className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Privacy Notice Banner */}
+              <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-indigo-200 text-xs flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <div className="font-bold text-white text-xs">
+                    🛡️ Resumen Administrativo Protegido — Privacidad de Clientes Garantizada
+                  </div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Por estrictas políticas de confidencialidad comercial y cumplimiento de protección de datos, el SuperAdmin únicamente tiene acceso al estado de cuenta SaaS, límites asignados e historial de cobros. Los contactos, clientes finales, pedidos, medidas, obras y finanzas de este taller se encuentran cifrados y aislados en su propio espacio de trabajo.
+                  </p>
+                </div>
+              </div>
+
+              {/* Account Data Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Datos de Contacto y Empresa */}
+                <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Datos del Taller / Empresa</span>
+                  </h4>
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Titular / Owner:</span>
+                      <span className="font-bold text-white">{selectedTenant.owner_nombre}</span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Email Administrativo:</span>
+                      <span className="font-mono text-slate-300">{selectedTenant.owner_email}</span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Teléfono:</span>
+                      <span className="text-slate-300">{selectedTenant.telefono || 'No registrado'}</span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Ubicación:</span>
+                      <span className="text-slate-300">{selectedTenant.ciudad}, {selectedTenant.pais}</span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="text-slate-500">Fecha de Alta:</span>
+                      <span className="text-slate-300 font-mono">
+                        {new Date(selectedTenant.fecha_registro).toLocaleDateString('es-AR')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Plan y Límites */}
+                <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2.5">
+                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Suscripción SaaS & Cuota</span>
+                  </h4>
+                  <div className="space-y-1.5 text-xs">
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Plan Actual:</span>
+                      <span className="font-bold text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded text-[11px]">
+                        {tenantPlan?.nombre || selectedTenant.plan_tier}
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Precio Cuota:</span>
+                      <span className="font-mono font-bold text-white">
+                        ${tenantPlan?.precio_mensual_usd} USD ({selectedTenant.ciclo_facturacion || 'mensual'})
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Próximo Cobro:</span>
+                      <span className="font-mono text-slate-300">
+                        {new Date(selectedTenant.proximo_cobro || selectedTenant.fecha_registro).toLocaleDateString('es-AR')}
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-900">
+                      <span className="text-slate-500">Límite Usuarios:</span>
+                      <span className="font-bold text-white">
+                        {selectedTenant.limite_usuarios > 50 ? 'Ilimitados' : `${selectedTenant.limite_usuarios} usuarios`}
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1">
+                      <span className="text-slate-500">Vehículos GPS:</span>
+                      <span className="font-bold text-white">{selectedTenant.limite_vehiculos} unidades</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Facturas de la Suscripción SaaS emitidas */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Historial de Facturas de Suscripción SaaS (WerkOS)</span>
+                  </h4>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {facturas.length} comprobante(s)
+                  </span>
+                </div>
+
+                {facturas.length === 0 ? (
+                  <div className="bg-slate-950/50 border border-slate-800 rounded-xl p-4 text-center text-xs text-slate-500">
+                    No se registran facturas de suscripción emitidas para este taller.
+                  </div>
+                ) : (
+                  <div className="bg-slate-950/60 border border-slate-800 rounded-xl overflow-hidden">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-900/80 text-slate-400 uppercase font-semibold text-[10px] border-b border-slate-800">
+                        <tr>
+                          <th className="py-2.5 px-3">N° Factura</th>
+                          <th className="py-2.5 px-3">Fecha</th>
+                          <th className="py-2.5 px-3">Importe</th>
+                          <th className="py-2.5 px-3">Medio de Pago</th>
+                          <th className="py-2.5 px-3 text-right">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/60 font-medium">
+                        {facturas.map((fac) => (
+                          <tr key={fac.id} className="hover:bg-slate-800/30">
+                            <td className="py-2 px-3 font-mono text-white font-bold">{fac.numero_factura}</td>
+                            <td className="py-2 px-3 text-slate-400 font-mono">
+                              {new Date(fac.fecha).toLocaleDateString('es-AR')}
+                            </td>
+                            <td className="py-2 px-3 font-mono text-emerald-400 font-bold">
+                              ${fac.monto_usd} USD
+                            </td>
+                            <td className="py-2 px-3 text-slate-300 text-[11px]">{fac.metodo_pago}</td>
+                            <td className="py-2 px-3 text-right">
+                              {fac.estado === 'pagada' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                  <CheckCircle className="w-3 h-3" />
+                                  <span>PAGADA</span>
+                                </span>
+                              ) : fac.estado === 'pendiente' ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                  <Clock className="w-3 h-3" />
+                                  <span>PENDIENTE</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                                  <XCircle className="w-3 h-3" />
+                                  <span>FALLIDA</span>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Actions Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewPlanSelection(selectedTenant.plan_tier);
+                      setActionModal('change_plan');
+                    }}
+                    className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                  >
+                    Modificar Plan
+                  </button>
+
+                  {isSuspended ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleConfirmReactivate(selectedTenant);
+                        setActionModal(null);
+                        setSelectedTenant(null);
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 cursor-pointer"
+                    >
+                      Reactivar Cuenta
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActionModal('suspend')}
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 cursor-pointer"
+                    >
+                      Suspender Acceso
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionModal(null);
+                    setSelectedTenant(null);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-300 text-black shadow-lg cursor-pointer"
+                >
+                  Cerrar Resumen
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

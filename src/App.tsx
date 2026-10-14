@@ -211,25 +211,54 @@ export default function App() {
     setIsRegisterModalOpen(true);
   };
 
+  const handleOpenSuperAdmin = () => {
+    if (storeState.currentUser?.rol === 'superadmin') {
+      setAppMode('superadmin');
+    } else {
+      setIsAuthModalOpen(true);
+    }
+  };
+
   // 1. PUBLIC LANDING PAGE MODE (Entry Gate)
   if (appMode === 'landing') {
     return (
       <>
         <LandingPage
-          onEnterApp={() => setAppMode('app')}
+          onEnterApp={() => {
+            if (werkosStore.getCurrentUser()) {
+              setAppMode('app');
+            } else {
+              setIsAuthModalOpen(true);
+            }
+          }}
           onOpenLogin={() => setIsAuthModalOpen(true)}
           onOpenRegister={handleOpenRegister}
           onOpenFleetDemo={() => {
-            setActiveTab('flota');
-            setAppMode('app');
+            if (werkosStore.getCurrentUser()) {
+              setActiveTab('flota');
+              setAppMode('app');
+            } else {
+              setActiveTab('flota');
+              setIsAuthModalOpen(true);
+            }
           }}
           onOpenAccessControlDemo={() => {
-            setActiveTab('control_acceso');
-            setAppMode('app');
+            if (werkosStore.getCurrentUser()) {
+              setActiveTab('control_acceso');
+              setAppMode('app');
+            } else {
+              setActiveTab('control_acceso');
+              setIsAuthModalOpen(true);
+            }
           }}
           onOpenIntegrationsDemo={() => {
-            setActiveTab('integraciones');
-            setAppMode('app');
+            if (werkosStore.getCurrentUser()) {
+              setActiveTab('integraciones');
+              setAppMode('app');
+            } else {
+              setActiveTab('integraciones');
+              setIsAuthModalOpen(true);
+            }
           }}
           onOpenTrackingPortal={(trkId) => {
             setPublicTrackingId(trkId || 'TRK-0398-F8X');
@@ -297,14 +326,46 @@ export default function App() {
 
   // 3. SUPERADMIN BACKOFFICE MODE
   if (appMode === 'superadmin') {
+    // SECURITY CHECK: Superadmin role required
+    if (storeState.currentUser?.rol !== 'superadmin') {
+      return (
+        <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+          <div className="max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 space-y-4 shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-400 flex items-center justify-center mx-auto text-2xl">
+              🔒
+            </div>
+            <h2 className="text-xl font-black text-white">Acceso Restringido a SuperAdmin</h2>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              El panel de backoffice está reservado exclusivamente para la administración SaaS de la plataforma. Debes iniciar sesión con clave de SuperAdmin.
+            </p>
+            <div className="flex justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAppMode('landing');
+                  setIsAuthModalOpen(true);
+                }}
+                className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs rounded-xl cursor-pointer"
+              >
+                Iniciar Sesión con Clave
+              </button>
+              <button
+                type="button"
+                onClick={() => setAppMode('landing')}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl cursor-pointer"
+              >
+                Volver al Inicio
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <Suspense fallback={<ViewLoadingFallback />}>
         <SuperAdminBackoffice
-          onSwitchTenant={(empresaId) => {
-            werkosStore.switchTenant(empresaId);
-            setAppMode('app');
-          }}
-          onExitSuperAdmin={() => setAppMode('app')}
+          onExitSuperAdmin={() => setAppMode(werkosStore.getCurrentUser() ? 'app' : 'landing')}
         />
 
         <RegisterModal
@@ -316,6 +377,66 @@ export default function App() {
           }}
         />
       </Suspense>
+    );
+  }
+
+  // 4. PRIVATE ERP / WORKSPACE APP MODE - REQUIRES PASSWORD / AUTH
+  if (!storeState.currentUser) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 space-y-4 shadow-2xl">
+          <div className="w-12 h-12 rounded-2xl bg-amber-400/10 text-amber-400 flex items-center justify-center mx-auto text-2xl">
+            🔐
+          </div>
+          <h2 className="text-xl font-black text-white">Ingreso al Workspace con Clave</h2>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            El ingreso al espacio de trabajo de tu taller requiere autenticación con clave para proteger la confidencialidad y privacidad de tus clientes y pedidos.
+          </p>
+          <div className="flex justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setIsAuthModalOpen(true)}
+              className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-bold text-xs rounded-xl cursor-pointer"
+            >
+              Iniciar Sesión con Clave
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppMode('landing')}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl cursor-pointer"
+            >
+              Volver a la Portada
+            </button>
+          </div>
+        </div>
+
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          onSuccess={(user) => {
+            setIsAuthModalOpen(false);
+            if (user.rol === 'superadmin') {
+              setAppMode('superadmin');
+            } else {
+              setAppMode('app');
+            }
+          }}
+          onOpenRegister={() => {
+            setIsAuthModalOpen(false);
+            handleOpenRegister();
+          }}
+        />
+
+        <RegisterModal
+          isOpen={isRegisterModalOpen}
+          onClose={() => setIsRegisterModalOpen(false)}
+          initialPlanId={registerInitialPlan}
+          onSuccess={() => {
+            setIsRegisterModalOpen(false);
+            setAppMode('app');
+          }}
+        />
+      </div>
     );
   }
 
@@ -333,7 +454,7 @@ export default function App() {
         unreadIncidenciasCount={unreadIncidencias}
         unreadNotificacionesCount={unreadNotificaciones}
         lowStockCount={lowStockCount}
-        onOpenSuperAdmin={() => setAppMode('superadmin')}
+        onOpenSuperAdmin={handleOpenSuperAdmin}
       />
 
       {/* Main Layout Container adjusting for Sidebar width */}
@@ -351,7 +472,7 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onOpenSpotlightSearch={() => setIsCustomerLookupOpen(true)}
-          onOpenSuperAdmin={() => setAppMode('superadmin')}
+          onOpenSuperAdmin={handleOpenSuperAdmin}
           onOpenMiPlan={() => setIsMiPlanModalOpen(true)}
           onOpenAuthModal={() => setIsAuthModalOpen(true)}
           isSidebarCollapsed={isSidebarCollapsed}
@@ -531,14 +652,18 @@ export default function App() {
             >
               Cerrar Sesión
             </button>
-            <span>•</span>
-            <button
-              type="button"
-              onClick={() => setAppMode('superadmin')}
-              className="hover:text-purple-600 font-bold transition-colors cursor-pointer"
-            >
-              SuperAdmin
-            </button>
+            {storeState.currentUser?.rol === 'superadmin' && (
+              <>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={handleOpenSuperAdmin}
+                  className="hover:text-purple-600 font-bold transition-colors cursor-pointer"
+                >
+                  SuperAdmin
+                </button>
+              </>
+            )}
             <span>•</span>
             <span>© 2026 WerkOS Platform</span>
           </div>

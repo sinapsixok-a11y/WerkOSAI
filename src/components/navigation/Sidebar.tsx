@@ -64,6 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenSuperAdmin,
 }) => {
   const isStrictlyInstaller = werkosStore.isCurrentStrictlyInstaller();
+  const isSuperAdmin = werkosStore.getCurrentUser()?.rol === 'superadmin';
 
   const groups: SidebarGroup[] = [
     {
@@ -354,7 +355,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Footer Section */}
       <div className="p-2 border-t border-slate-200 shrink-0 space-y-1">
-        {onOpenSuperAdmin && (
+        {isSuperAdmin && onOpenSuperAdmin && (
           <button
             type="button"
             onClick={onOpenSuperAdmin}
