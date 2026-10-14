@@ -38,7 +38,9 @@ test('Protección de Privacidad: SuperAdmin sólo accede a resúmenes y facturas
     email: 'privado@cliente.com',
     telefono: '11-9999-8888',
     direccion: 'Av. Libertador 1200, Piso 10',
-    tipo: 'particular',
+    tipo_contacto: 'cliente_final',
+    categoria_rol: 'cliente',
+    comision_base_porcentaje: 0,
   });
 
   const contactosA = werkosStore.getTenantContactos(tenantAId);
