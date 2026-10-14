@@ -105,8 +105,11 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
 
-// Debug Routes
+// Debug Routes (Disabled in production for security)
 app.get('/api/v1/debug/routes', (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(403).json({ success: false, error: 'Ruta de depuración no disponible en entorno de producción.' });
+  }
   const routes: string[] = [];
   const stack = (app as any)._router?.stack || [];
   stack.forEach((layer: any) => {
@@ -119,7 +122,7 @@ app.get('/api/v1/debug/routes', (req, res) => {
 });
 
 // AI Room & Window Vision Measurement Endpoint
-app.post('/api/ai/measure-room', aiRateLimiter, async (req, res) => {
+app.post('/api/ai/measure-room', requireAuth, aiRateLimiter, async (req: AuthenticatedRequest, res) => {
   try {
     const { imageBase64, mimeType = 'image/jpeg', ambienteNombre, productoSugerido, laserAnchor } = req.body;
 

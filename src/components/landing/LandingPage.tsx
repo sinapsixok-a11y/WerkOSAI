@@ -199,6 +199,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </header>
 
+      <main id="main-content">
       {/* ==================================================================== */}
       {/* HERO SECTION */}
       {/* ==================================================================== */}
@@ -818,6 +819,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </div>
       </section>
+      </main>
 
       {/* ==================================================================== */}
       {/* 10. FOOTER */}

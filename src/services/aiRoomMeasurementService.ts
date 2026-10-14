@@ -99,10 +99,12 @@ export async function analyzeRoomWithGeminiAI(
   laserAnchor?: { dimension: 'ancho' | 'alto'; valor_mm: number; dispositivo_nombre?: string }
 ): Promise<AnalisisAiAmbiente> {
   try {
+    const token = typeof window !== 'undefined' ? (localStorage.getItem('werkos_auth_token_v1') || sessionStorage.getItem('werkos_auth_token_v1')) : null;
     const response = await fetch('/api/ai/measure-room', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({
         imageBase64,

@@ -5,9 +5,17 @@ import { GoogleGenAI } from '@google/genai';
  */
 export interface GeminiClientOptions {
   /**
+   * Clave API de Gemini opcional. Si no se provee, se toma de process.env.GEMINI_API_KEY.
+   */
+  apiKey?: string;
+  /**
    * Nombre del modelo a usar. Por defecto 'gemini-2.5-flash'.
    */
   modelName?: string;
+  /**
+   * Alias de compatibilidad para modelName.
+   */
+  model?: string;
   /**
    * Temperatura para la generación (0.0 - 2.0). Valor opcional.
    */
@@ -32,15 +40,22 @@ export class GeminiClient {
   private maxOutputTokens?: number;
 
   constructor(options: GeminiClientOptions = {}) {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = options.apiKey || process.env.GEMINI_API_KEY;
     if (!apiKey) {
       throw new Error('GEMINI_API_KEY no se encontró en las variables de entorno.');
     }
 
     this.ai = new GoogleGenAI({ apiKey });
-    this.modelName = options.modelName ?? 'gemini-2.5-flash';
+    this.modelName = options.modelName || options.model || 'gemini-2.5-flash';
     this.temperature = options.temperature;
     this.maxOutputTokens = options.maxOutputTokens;
+  }
+
+  /**
+   * Alias de compatibilidad para generateText.
+   */
+  async generateContent(prompt: string): Promise<string> {
+    return this.generateText(prompt);
   }
 
   /**

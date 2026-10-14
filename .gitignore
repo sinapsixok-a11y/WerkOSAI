@@ -17,3 +17,7 @@ uploads/*
 # Backups folder
 backups/
 
+# Audit & Lighthouse reports
+*.report.html
+*.report.json
+
