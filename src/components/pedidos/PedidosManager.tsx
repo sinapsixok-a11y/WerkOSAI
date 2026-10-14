@@ -124,13 +124,26 @@ export const PedidosManager: React.FC<PedidosManagerProps> = ({
   searchFilter = '',
 }) => {
   const store = werkosStore.getState();
-  const { pedidos, items, auditoria, activeOperario } = store;
+  const pedidos = werkosStore.getTenantPedidos();
+  const items = werkosStore.getTenantItems();
+  const { auditoria, activeOperario } = store;
+
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    return werkosStore.subscribe(() => setTick((t) => t + 1));
+  }, []);
 
   const [filterEstado, setFilterEstado] = useState<string>(initialFilter || 'todos');
   const [localSearch, setLocalSearch] = useState<string>('');
   const [selectedPedidoId, setSelectedPedidoId] = useState<string | null>(
     pedidos[0]?.id || null
   );
+
+  useEffect(() => {
+    if (pedidos.length > 0 && (!selectedPedidoId || !pedidos.some((p) => p.id === selectedPedidoId))) {
+      setSelectedPedidoId(pedidos[0].id);
+    }
+  }, [pedidos, selectedPedidoId]);
 
   // Partial Payment Modal State
   const [partialPaymentPedido, setPartialPaymentPedido] = useState<Pedido | null>(null);
@@ -194,11 +207,12 @@ export const PedidosManager: React.FC<PedidosManagerProps> = ({
       return false;
     }
 
+    const sLow = (effectiveSearch || '').toLowerCase();
     const matchesSearch =
-      !effectiveSearch ||
-      p.numero_orden.toLowerCase().includes(effectiveSearch.toLowerCase()) ||
-      p.cliente?.nombre.toLowerCase().includes(effectiveSearch.toLowerCase()) ||
-      p.direccion_obra.toLowerCase().includes(effectiveSearch.toLowerCase());
+      !sLow ||
+      (p.numero_orden || '').toLowerCase().includes(sLow) ||
+      (p.cliente?.nombre || '').toLowerCase().includes(sLow) ||
+      (p.direccion_obra || '').toLowerCase().includes(sLow);
     return matchesSearch;
   });
 
@@ -818,7 +832,7 @@ export const PedidosManager: React.FC<PedidosManagerProps> = ({
                         f.item_id === item.id ||
                         (f.ambiente_nombre &&
                           item.ambiente &&
-                          f.ambiente_nombre.toLowerCase().trim() === item.ambiente.toLowerCase().trim())
+                          (f.ambiente_nombre || '').toLowerCase().trim() === (item.ambiente || '').toLowerCase().trim())
                     );
                     const totalItemPhotos = itemPhotos.length + laserPhotosMatching.length;
 
@@ -956,7 +970,16 @@ export const PedidosManager: React.FC<PedidosManagerProps> = ({
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-slate-400 text-xs">
-              Selecciona una orden de la lista para ver su ficha técnica completa.
+              {pedidos.length === 0 ? (
+                <div className="flex flex-col items-center justify-center space-y-2 py-4">
+                  <p className="font-semibold text-slate-600 text-sm">Aún no hay pedidos en este taller</p>
+                  <p className="text-slate-400 max-w-sm mx-auto">
+                    Genera una cotización en el módulo &ldquo;Cotizador&rdquo; o registra tu primer cliente para comenzar a producir.
+                  </p>
+                </div>
+              ) : (
+                'Selecciona una orden de la lista para ver su ficha técnica completa.'
+              )}
             </div>
           )}
         </div>
