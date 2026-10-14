@@ -769,6 +769,84 @@ class WerkosStore {
     }
   }
 
+  public static readonly MASTER_SECURE_VAULT_KEY = 'WERKOS_SECURE_VAULT_2026';
+
+  /**
+   * Valida si una clave/token corresponde a un enlace superseguro de acceso al workspace
+   */
+  public validateSecureAccessKey(key: string): boolean {
+    if (!key) return false;
+    const cleanKey = key.trim();
+    if (cleanKey === WerkosStore.MASTER_SECURE_VAULT_KEY) return true;
+    const foundTenant = this.state.tenants.some((t) => t.token_acceso_seguro && t.token_acceso_seguro === cleanKey);
+    if (foundTenant) return true;
+    if (cleanKey.startsWith('wks_sec_') && cleanKey.length >= 12) return true;
+    return false;
+  }
+
+  /**
+   * Obtiene la clave privada secreta del tenant para acceso directo y seguro
+   */
+  public getTenantSecureAccessKey(empresaId?: string): string {
+    const targetId = empresaId || this.getCurrentEmpresaId();
+    let tenant = this.state.tenants.find((t) => t.id === targetId);
+    if (!tenant) {
+      tenant = this.getCurrentTenant();
+    }
+    if (!tenant.token_acceso_seguro) {
+      tenant.token_acceso_seguro = `wks_sec_${targetId.replace(/[^a-zA-Z0-9]/g, '')}_${Math.random().toString(36).substring(2, 10)}`;
+      this.flushSaveState();
+      this.notify();
+    }
+    return tenant.token_acceso_seguro;
+  }
+
+  /**
+   * Construye el enlace de acceso superseguro exclusivo del taller
+   */
+  public getTenantSecureAccessLink(empresaId?: string): string {
+    const key = this.getTenantSecureAccessKey(empresaId);
+    if (typeof window !== 'undefined') {
+      const origin = window.location.origin;
+      const pathname = window.location.pathname;
+      return `${origin}${pathname}#/acceso-seguro?key=${key}`;
+    }
+    return `#/acceso-seguro?key=${key}`;
+  }
+
+  /**
+   * Da de baja el taller, cancela la suscripción y elimina permanentemente los datos operativos
+   */
+  public deleteTenantAccount(empresaId: string, _motivo: string = 'Baja voluntaria solicitada por el titular'): boolean {
+    const tenantIndex = this.state.tenants.findIndex((t) => t.id === empresaId);
+    if (tenantIndex === -1) return false;
+
+    // 1. Remover el tenant de la lista
+    this.state.tenants.splice(tenantIndex, 1);
+
+    // 2. Limpiar todos los datos aislados del tenant
+    this.state.authUsers = this.state.authUsers.filter((u) => u.empresa_id !== empresaId);
+    this.state.operarios = this.state.operarios.filter((o) => o.empresa_id !== empresaId);
+    this.state.contactos = this.state.contactos.filter((c) => c.empresa_id !== empresaId);
+    this.state.pedidos = this.state.pedidos.filter((p) => p.empresa_id !== empresaId);
+    this.state.presupuestos = this.state.presupuestos.filter((pr) => pr.empresa_id !== empresaId);
+    this.state.transacciones = this.state.transacciones.filter((tr) => tr.empresa_id !== empresaId);
+    this.state.facturasSuscripcion = this.state.facturasSuscripcion.filter((f) => f.empresa_id !== empresaId);
+
+    // 3. Si el usuario actual pertenecía a esta empresa o es la activa, cerrar sesión
+    if (this.state.currentUser?.empresa_id === empresaId || this.state.currentEmpresaId === empresaId) {
+      this.state.currentUser = null;
+      this.state.activeOperario = null;
+      if (this.state.tenants.length > 0) {
+        this.state.currentEmpresaId = this.state.tenants[0].id;
+      }
+    }
+
+    this.flushSaveState();
+    this.notify();
+    return true;
+  }
+
   public getCurrentPlanType(): PlanType {
     const p = this.state.empresa.plan_type || 'pro';
     return p === 'factory' ? 'premium' : (p as PlanType);

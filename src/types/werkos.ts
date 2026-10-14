@@ -1077,6 +1077,7 @@ export interface EmpresaTenant {
   limite_vehiculos: number;
   activo: boolean;
   motivo_suspension?: string;
+  token_acceso_seguro?: string;
   // Métricas acumuladas del tenant
   total_pedidos_historicos?: number;
   total_cotizaciones_historicas?: number;

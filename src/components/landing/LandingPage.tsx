@@ -180,15 +180,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
-              onClick={onOpenLogin}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
-              title="Iniciar sesión en tu cuenta"
-            >
-              <span>Iniciar Sesión</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => onOpenRegister('premium')}
               className="flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/25 transition-all cursor-pointer transform hover:-translate-y-0.5"
             >
@@ -854,10 +845,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
             >
               Política de Privacidad
-            </button>
-            <span className="text-slate-300">|</span>
-            <button type="button" onClick={onOpenLogin} className="hover:text-indigo-600 transition-colors cursor-pointer font-bold">
-              Acceso Clientes
             </button>
           </div>
         </div>

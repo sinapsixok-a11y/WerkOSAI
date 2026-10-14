@@ -130,6 +130,23 @@ export default function App() {
           setInviteToken(token);
           setAppMode('invite');
         }
+      } else if (
+        hash.startsWith('#/acceso-seguro') ||
+        hash.startsWith('#/secure-workspace') ||
+        hash.startsWith('#/acceso-privado')
+      ) {
+        // Enlace superseguro exclusivo para ingresar al workspace
+        const urlParams = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '');
+        const key = urlParams.get('key') || urlParams.get('token') || hash.split('/')[2];
+        if (key && werkosStore.validateSecureAccessKey(key)) {
+          if (werkosStore.getCurrentUser()) {
+            setAppMode('app');
+          } else {
+            setIsAuthModalOpen(true);
+          }
+        } else {
+          alert('Acceso no autorizado: la clave o enlace de seguridad del workspace es incorrecta.');
+        }
       }
     };
     handleHashChange();
@@ -228,18 +245,19 @@ export default function App() {
             if (werkosStore.getCurrentUser()) {
               setAppMode('app');
             } else {
-              setIsAuthModalOpen(true);
+              handleOpenRegister('premium');
             }
           }}
-          onOpenLogin={() => setIsAuthModalOpen(true)}
+          onOpenLogin={() => {
+            alert('Por seguridad y privacidad, el acceso al workspace es privado. Debes utilizar tu enlace superseguro de acceso para ingresar.');
+          }}
           onOpenRegister={handleOpenRegister}
           onOpenFleetDemo={() => {
             if (werkosStore.getCurrentUser()) {
               setActiveTab('flota');
               setAppMode('app');
             } else {
-              setActiveTab('flota');
-              setIsAuthModalOpen(true);
+              handleOpenRegister('premium');
             }
           }}
           onOpenAccessControlDemo={() => {
@@ -247,8 +265,7 @@ export default function App() {
               setActiveTab('control_acceso');
               setAppMode('app');
             } else {
-              setActiveTab('control_acceso');
-              setIsAuthModalOpen(true);
+              handleOpenRegister('premium');
             }
           }}
           onOpenIntegrationsDemo={() => {
@@ -256,8 +273,7 @@ export default function App() {
               setActiveTab('integraciones');
               setAppMode('app');
             } else {
-              setActiveTab('integraciones');
-              setIsAuthModalOpen(true);
+              handleOpenRegister('premium');
             }
           }}
           onOpenTrackingPortal={(trkId) => {
@@ -714,6 +730,13 @@ export default function App() {
       <MiPlanModal
         isOpen={isMiPlanModalOpen}
         onClose={() => setIsMiPlanModalOpen(false)}
+        onAccountDeleted={() => {
+          setIsMiPlanModalOpen(false);
+          apiClient.clearToken();
+          werkosStore.logout();
+          setAppMode('landing');
+          alert('Tu cuenta y suscripción han sido dadas de baja exitosamente. Todos los datos de tu taller han sido eliminados.');
+        }}
       />
 
       {/* Auth & Role Switcher Modal */}

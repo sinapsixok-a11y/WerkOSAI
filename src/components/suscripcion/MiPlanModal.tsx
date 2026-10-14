@@ -20,6 +20,10 @@ import {
   ShieldCheck,
   Building2,
   Check,
+  KeyRound,
+  Copy,
+  Trash2,
+  Lock,
 } from 'lucide-react';
 import { PLANS_CATALOG } from '../../services/dbSeed';
 import { PlanTierId } from '../../types/werkos';
@@ -28,15 +32,20 @@ import { werkosStore } from '../../services/store';
 interface MiPlanModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onAccountDeleted?: () => void;
 }
 
-export const MiPlanModal: React.FC<MiPlanModalProps> = ({ isOpen, onClose }) => {
+export const MiPlanModal: React.FC<MiPlanModalProps> = ({ isOpen, onClose, onAccountDeleted }) => {
   const [tenant, setTenant] = useState(werkosStore.getCurrentTenant());
   const [facturas, setFacturas] = useState(werkosStore.getTenantFacturas());
   const [selectedPlanUpgrade, setSelectedPlanUpgrade] = useState<PlanTierId>(tenant.plan_tier);
   const [billingCycle, setBillingCycle] = useState<'mensual' | 'anual'>('mensual');
   const [isUpgrading, setIsUpgrading] = useState<boolean>(false);
   const [paymentSuccessMsg, setPaymentSuccessMsg] = useState<string>('');
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
+  const [confirmDeleteText, setConfirmDeleteText] = useState<string>('');
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
@@ -54,6 +63,29 @@ export const MiPlanModal: React.FC<MiPlanModalProps> = ({ isOpen, onClose }) => 
     setIsUpgrading(false);
     setPaymentSuccessMsg(`¡Suscripción actualizada exitosamente al ${PLANS_CATALOG.find((p) => p.id === selectedPlanUpgrade)?.nombre}!`);
     setTimeout(() => setPaymentSuccessMsg(''), 6000);
+  };
+
+  const handleCopySecureLink = () => {
+    const link = werkosStore.getTenantSecureAccessLink(tenant.id);
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(link).catch(() => {});
+    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 3000);
+  };
+
+  const handleConfirmDeleteAccount = () => {
+    if (confirmDeleteText !== 'BORRAR') return;
+    setIsDeleting(true);
+    setTimeout(() => {
+      werkosStore.deleteTenantAccount(tenant.id, 'Baja y borrado definitivo de cuenta solicitado por el titular');
+      setShowDeleteModal(false);
+      setIsDeleting(false);
+      onClose();
+      if (onAccountDeleted) {
+        onAccountDeleted();
+      }
+    }, 400);
   };
 
   const handleDownloadInvoice = (invoiceNumber: string) => {
@@ -199,6 +231,52 @@ export const MiPlanModal: React.FC<MiPlanModalProps> = ({ isOpen, onClose }) => 
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>{isUpgrading ? 'Ocultar Planes' : 'Actualizar / Cambiar Plan'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Enlace Superseguro de Acceso al Workspace */}
+          <div className="bg-slate-950 border border-indigo-500/30 rounded-2xl p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-white text-sm flex items-center gap-2">
+                    <span>Enlace Superseguro de Acceso al Workspace</span>
+                    <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded-full font-bold">
+                      Privado
+                    </span>
+                  </h4>
+                  <p className="text-xs text-slate-400">
+                    Por seguridad, el ingreso al taller está retirado de la web pública. Guarda este enlace privado en tus marcadores para acceder cuando quieras.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <div className="flex-1 bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-indigo-300 truncate select-all">
+                {werkosStore.getTenantSecureAccessLink(tenant.id)}
+              </div>
+              <button
+                type="button"
+                onClick={handleCopySecureLink}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer shadow-sm shadow-indigo-600/30"
+                title="Copiar enlace secreto al portapapeles"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>¡Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copiar Enlace Secreto</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -354,8 +432,95 @@ export const MiPlanModal: React.FC<MiPlanModalProps> = ({ isOpen, onClose }) => 
               </div>
             )}
           </div>
+
+          {/* Zona de Peligro / Baja de Cuenta y Cancelación */}
+          <div className="bg-rose-950/20 border border-rose-900/40 rounded-2xl p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-lg bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-rose-300 text-sm">Zona de Peligro: Baja o Borrar Cuenta</h4>
+                  <p className="text-xs text-rose-200/70">
+                    Cancela de inmediato la suscripción recurrente y elimina los datos del taller ({tenant.nombre_comercial}).
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteText('');
+                  setShowDeleteModal(true);
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition-colors cursor-pointer shrink-0 shadow-md shadow-rose-950/50 flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Dar de baja o borrar cuenta</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
+
+      {/* Submodal de Confirmación de Borrado Definitivo */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in">
+          <div className="bg-slate-900 border border-rose-800/80 w-full max-w-md rounded-2xl shadow-2xl p-6 space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center mx-auto">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+
+            <div className="text-center space-y-2">
+              <h3 className="text-lg font-black text-white">¿Dar de baja y borrar cuenta definitivamente?</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Estás a punto de cancelar tu suscripción y borrar la cuenta de <strong className="text-rose-400">{tenant.nombre_comercial}</strong>.
+                Se eliminarán permanentemente tus pedidos, contactos, presupuestos y accesos de operarios. Esta acción <strong className="text-white">no se puede deshacer</strong>.
+              </p>
+            </div>
+
+            <div className="space-y-1.5 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+              <label className="text-xs font-bold text-slate-400 block">
+                Para confirmar, escribe <span className="text-rose-400 font-mono font-black">BORRAR</span>:
+              </label>
+              <input
+                type="text"
+                value={confirmDeleteText}
+                onChange={(e) => setConfirmDeleteText(e.target.value.toUpperCase())}
+                placeholder="Escribe BORRAR"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={isDeleting}
+                className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteAccount}
+                disabled={confirmDeleteText !== 'BORRAR' || isDeleting}
+                className="flex-1 py-2.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:hover:bg-rose-600 text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-lg shadow-rose-900/40"
+              >
+                {isDeleting ? (
+                  <span>Borrando cuenta...</span>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Confirmar Borrado</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
