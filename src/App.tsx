@@ -267,7 +267,7 @@ export default function App() {
             }
           }}
           onOpenLogin={() => {
-            alert('Por seguridad y privacidad, el acceso al workspace es privado. Debes utilizar tu enlace superseguro de acceso para ingresar.');
+            setIsAuthModalOpen(true);
           }}
           onOpenRegister={handleOpenRegister}
           onOpenFleetDemo={() => {

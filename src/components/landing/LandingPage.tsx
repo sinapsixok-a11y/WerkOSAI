@@ -180,6 +180,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
+              onClick={onOpenLogin}
+              className="flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 shadow-sm transition-all cursor-pointer transform hover:-translate-y-0.5"
+            >
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+              <span>Ingresar</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenRegister('premium')}
               className="flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/25 transition-all cursor-pointer transform hover:-translate-y-0.5"
             >
@@ -845,6 +853,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
             >
               Política de Privacidad
+            </button>
+            <span className="text-slate-300">|</span>
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="font-bold text-slate-800 hover:text-indigo-600 transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <Lock className="w-3 h-3 text-amber-500" />
+              <span>Ingresar al Sistema</span>
             </button>
           </div>
         </div>
