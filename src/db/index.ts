@@ -273,6 +273,7 @@ export class DatabaseService implements QueryExecutor {
     const pinHash = await bcrypt.hash('1234', 10);
     const devPasswordHash = await bcrypt.hash('cortinas2026', 10);
     const devPinHash = await bcrypt.hash('1974', 10);
+    const superAdminPasswordHash = await bcrypt.hash('werkos2026', 10);
 
     const demoUser = {
       id: 'usr-002',
@@ -282,7 +283,7 @@ export class DatabaseService implements QueryExecutor {
       password_hash: passwordHash,
       pin_hash: pinHash,
       rol: 'owner',
-      cargo: 'Dueño / Administrador',
+      cargo: 'Dueño de Taller Demo',
       avatar_color: '#3b82f6',
       activo: true,
       creado_at: new Date().toISOString(),
@@ -291,12 +292,26 @@ export class DatabaseService implements QueryExecutor {
     const devUser = {
       id: 'usr-dev-workos',
       empresa_id: 'emp-001',
-      nombre: 'Director Dev (workos1974)',
+      nombre: 'Diego (Dueño WerkOS-AI)',
       email: 'workos1974@gmail.com',
       password_hash: devPasswordHash,
       pin_hash: devPinHash,
-      rol: 'owner',
-      cargo: 'Director General & Dueño de Taller (Dev)',
+      rol: 'superadmin',
+      cargo: 'Dueño & Propietario Plataforma WerkOS-AI',
+      avatar_color: '#4f46e5',
+      activo: true,
+      creado_at: new Date().toISOString(),
+    };
+
+    const superAdminUser = {
+      id: 'usr-superadmin',
+      empresa_id: 'emp-001',
+      nombre: 'Diego (Fundador & Dueño WerkOS-AI)',
+      email: 'admin@werkos.app',
+      password_hash: superAdminPasswordHash,
+      pin_hash: devPinHash,
+      rol: 'superadmin',
+      cargo: 'Dueño & Propietario Plataforma WerkOS-AI',
       avatar_color: '#4f46e5',
       activo: true,
       creado_at: new Date().toISOString(),
@@ -315,7 +330,16 @@ export class DatabaseService implements QueryExecutor {
       id: 'mem-dev-001',
       usuario_id: 'usr-dev-workos',
       empresa_id: 'emp-001',
-      rol: 'owner',
+      rol: 'superadmin',
+      estado: 'active',
+      creado_at: new Date().toISOString(),
+    };
+
+    const superAdminMembresia = {
+      id: 'mem-superadmin-001',
+      usuario_id: 'usr-superadmin',
+      empresa_id: 'emp-001',
+      rol: 'superadmin',
       estado: 'active',
       creado_at: new Date().toISOString(),
     };
@@ -344,6 +368,13 @@ export class DatabaseService implements QueryExecutor {
         );
 
         await this.pool.query(
+          `INSERT INTO usuarios (id, empresa_id, nombre, email, password_hash, pin_hash, rol, cargo, avatar_color, activo)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (id) DO NOTHING`,
+          [superAdminUser.id, superAdminUser.empresa_id, superAdminUser.nombre, superAdminUser.email, superAdminUser.password_hash, superAdminUser.pin_hash, superAdminUser.rol, superAdminUser.cargo, superAdminUser.avatar_color, superAdminUser.activo]
+        );
+
+        await this.pool.query(
           `INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (usuario_id, empresa_id) DO NOTHING`,
@@ -355,6 +386,13 @@ export class DatabaseService implements QueryExecutor {
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (usuario_id, empresa_id) DO NOTHING`,
           [devMembresia.id, devMembresia.usuario_id, devMembresia.empresa_id, devMembresia.rol, devMembresia.estado]
+        );
+
+        await this.pool.query(
+          `INSERT INTO membresias (id, usuario_id, empresa_id, rol, estado)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (usuario_id, empresa_id) DO NOTHING`,
+          [superAdminMembresia.id, superAdminMembresia.usuario_id, superAdminMembresia.empresa_id, superAdminMembresia.rol, superAdminMembresia.estado]
         );
       } catch (err: any) {
         console.error('Error sembrando datos iniciales en PG:', err);
@@ -369,11 +407,17 @@ export class DatabaseService implements QueryExecutor {
       if (!this.inMemoryTables.usuarios.some((u) => u.email === devUser.email)) {
         this.inMemoryTables.usuarios.push(devUser);
       }
+      if (!this.inMemoryTables.usuarios.some((u) => u.email === superAdminUser.email)) {
+        this.inMemoryTables.usuarios.push(superAdminUser);
+      }
       if (!this.inMemoryTables.membresias.some((m) => m.usuario_id === demoMembresia.usuario_id && m.empresa_id === demoMembresia.empresa_id)) {
         this.inMemoryTables.membresias.push(demoMembresia);
       }
       if (!this.inMemoryTables.membresias.some((m) => m.usuario_id === devMembresia.usuario_id && m.empresa_id === devMembresia.empresa_id)) {
         this.inMemoryTables.membresias.push(devMembresia);
+      }
+      if (!this.inMemoryTables.membresias.some((m) => m.usuario_id === superAdminMembresia.usuario_id && m.empresa_id === superAdminMembresia.empresa_id)) {
+        this.inMemoryTables.membresias.push(superAdminMembresia);
       }
     }
   }

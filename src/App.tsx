@@ -131,16 +131,34 @@ export default function App() {
           setAppMode('invite');
         }
       } else if (
+        hash.startsWith('#/superadmin') ||
+        hash.startsWith('#/admin-saas') ||
+        hash.startsWith('#/backoffice') ||
+        hash.startsWith('#/master-admin')
+      ) {
+        // Enlace directo al Panel de Control de Dueño de WerkOS-AI (SuperAdmin Backoffice)
+        const current = werkosStore.getCurrentUser();
+        if (current && current.rol === 'superadmin') {
+          setAppMode('superadmin');
+        } else {
+          setIsAuthModalOpen(true);
+        }
+      } else if (
         hash.startsWith('#/acceso-seguro') ||
         hash.startsWith('#/secure-workspace') ||
         hash.startsWith('#/acceso-privado')
       ) {
-        // Enlace superseguro exclusivo para ingresar al workspace
+        // Enlace superseguro exclusivo para ingresar
         const urlParams = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '');
         const key = urlParams.get('key') || urlParams.get('token') || hash.split('/')[2];
         if (key && werkosStore.validateSecureAccessKey(key)) {
-          if (werkosStore.getCurrentUser()) {
-            setAppMode('app');
+          const current = werkosStore.getCurrentUser();
+          if (current) {
+            if (current.rol === 'superadmin') {
+              setAppMode('superadmin');
+            } else {
+              setAppMode('app');
+            }
           } else {
             setIsAuthModalOpen(true);
           }
@@ -381,7 +399,11 @@ export default function App() {
     return (
       <Suspense fallback={<ViewLoadingFallback />}>
         <SuperAdminBackoffice
-          onExitSuperAdmin={() => setAppMode(werkosStore.getCurrentUser() ? 'app' : 'landing')}
+          onExitSuperAdmin={() => {
+            apiClient.clearToken();
+            werkosStore.logout();
+            setAppMode('landing');
+          }}
         />
 
         <RegisterModal
