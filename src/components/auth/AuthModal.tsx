@@ -246,7 +246,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
             {/* Google Sign-In */}
             <GoogleLoginButton
-              onSuccess={() => { onClose?.(); window.location.reload(); }}
+              onSuccess={(user) => {
+                werkosStore.setCurrentUser(user);
+                onSuccess(user);
+              }}
               onError={(msg) => setGoogleError(msg)}
             />
             {googleError && (

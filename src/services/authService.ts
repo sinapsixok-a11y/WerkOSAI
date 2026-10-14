@@ -332,11 +332,19 @@ class AuthService {
         return { success: false, error: 'Credential requerido' };
       }
 
+      const googleClientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+      if (!googleClientId) {
+        return {
+          success: false,
+          error: 'Google Client ID no está configurado en las variables de entorno del servidor (GOOGLE_CLIENT_ID o VITE_GOOGLE_CLIENT_ID)',
+        };
+      }
+
       const { OAuth2Client } = await import('google-auth-library');
-      const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+      const client = new OAuth2Client(googleClientId);
       const ticket = await client.verifyIdToken({
         idToken: credential,
-        audience: process.env.GOOGLE_CLIENT_ID,
+        audience: googleClientId,
       });
       const gPayload = ticket.getPayload();
       if (!gPayload?.email) {

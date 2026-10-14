@@ -23,6 +23,7 @@ import {
 import { PlanTierId } from '../../types/werkos';
 import { PLANS_CATALOG } from '../../services/dbSeed';
 import { apiClient } from '../../services/apiClient';
+import { werkosStore } from '../../services/store';
 
 interface RegisterModalProps {
   isOpen: boolean;
@@ -104,6 +105,10 @@ export const RegisterModal: React.FC<RegisterModalProps> = ({
       setLoading(false);
 
       if (res.success && res.user) {
+        if (res.token) {
+          apiClient.setToken(res.token);
+        }
+        werkosStore.setCurrentUser(res.user);
         onSuccess();
       } else {
         setErrorMsg(res.error || 'Error al crear la cuenta del taller en el servidor');

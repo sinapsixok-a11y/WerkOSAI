@@ -11,10 +11,11 @@ interface GoogleLoginButtonProps {
 
 export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ onSuccess, onError }) => {
   const [loading, setLoading] = useState(false);
+  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
   const handleSuccess = async (credentialResponse: any) => {
     if (!credentialResponse?.credential) {
-      onError?.('Google credential missing');
+      onError?.('Credencial de Google no recibida');
       return;
     }
     setLoading(true);
@@ -39,18 +40,28 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ onSuccess,
         onError?.(errMsg);
       }
     } catch (e: any) {
-      onError?.(e.message || 'Network error during Google login');
+      onError?.(e.message || 'Error de red durante el inicio de sesión con Google');
     } finally {
       setLoading(false);
     }
   };
 
   const handleError = () => {
-    onError?.('Google login failed');
+    onError?.('Inicio de sesión con Google cancelado o no completado');
   };
 
+  if (!clientId) {
+    return (
+      <div className="w-full p-3 rounded-xl border border-dashed border-slate-700 bg-slate-900/60 text-center">
+        <p className="text-xs text-slate-400">
+          Para habilitar el acceso con Google, configure <code className="text-amber-400 font-mono text-[11px]">VITE_GOOGLE_CLIENT_ID</code> en su panel de Netlify o archivo .env.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div style={{ pointerEvents: loading ? 'none' : 'auto', opacity: loading ? 0.5 : 1 }}>
+    <div className="w-full flex justify-center" style={{ pointerEvents: loading ? 'none' : 'auto', opacity: loading ? 0.5 : 1 }}>
       <GoogleLogin
         onSuccess={handleSuccess}
         onError={handleError}
@@ -58,6 +69,7 @@ export const GoogleLoginButton: React.FC<GoogleLoginButtonProps> = ({ onSuccess,
         type="standard"
         shape="rectangular"
         theme="filled_black"
+        width="100%"
       />
     </div>
   );

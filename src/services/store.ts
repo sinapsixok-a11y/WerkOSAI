@@ -179,6 +179,7 @@ class WerkosStore {
   }
 
   private saveState(state: WerkosState) {
+    if (typeof localStorage === 'undefined') return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
@@ -210,15 +211,17 @@ class WerkosStore {
   }
 
   private loadState(): WerkosState {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        this.hydrateRelations(parsed);
-        return parsed;
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          this.hydrateRelations(parsed);
+          return parsed;
+        }
+      } catch (e) {
+        console.warn('Error al cargar datos locales de WerkOS, usando semillas:', e);
       }
-    } catch (e) {
-      console.warn('Error al cargar datos locales de WerkOS, usando semillas:', e);
     }
 
     const initialState: WerkosState = {
@@ -286,31 +289,31 @@ class WerkosStore {
     if (!state.dispositivosAcceso || state.dispositivosAcceso.length === 0) state.dispositivosAcceso = [...INITIAL_DISPOSITIVOS_ACCESO];
     if (!state.fichadasAcceso || state.fichadasAcceso.length === 0) state.fichadasAcceso = [...INITIAL_REGISTROS_FICHADAS];
 
-    // Guarantee empresa_id on all items
-    const defaultEmpresaId = state.currentEmpresaId || 'emp-001';
+    // Guarantee empresa_id on all items (demo seeds strictly belong to emp-001)
+    const defaultSeedEmpresaId = 'emp-001';
     if (state.contactos) {
       state.contactos.forEach((c) => {
-        if (!c.empresa_id) c.empresa_id = defaultEmpresaId;
+        if (!c.empresa_id) c.empresa_id = defaultSeedEmpresaId;
       });
     }
     if (state.pedidos) {
       state.pedidos.forEach((p) => {
-        if (!p.empresa_id) p.empresa_id = defaultEmpresaId;
+        if (!p.empresa_id) p.empresa_id = defaultSeedEmpresaId;
       });
     }
     if (state.operarios) {
       state.operarios.forEach((o) => {
-        if (!o.empresa_id) o.empresa_id = defaultEmpresaId;
+        if (!o.empresa_id) o.empresa_id = defaultSeedEmpresaId;
       });
     }
     if (state.materiales) {
       state.materiales.forEach((m) => {
-        if (!m.empresa_id) m.empresa_id = defaultEmpresaId;
+        if (!m.empresa_id) m.empresa_id = defaultSeedEmpresaId;
       });
     }
     if (state.presupuestos) {
       state.presupuestos.forEach((pr) => {
-        if (!pr.empresa_id) pr.empresa_id = defaultEmpresaId;
+        if (!pr.empresa_id) pr.empresa_id = defaultSeedEmpresaId;
       });
     }
 
@@ -353,7 +356,39 @@ class WerkosStore {
   }
 
   public getState(): WerkosState {
-    return this.state;
+    const currentId = this.getCurrentEmpresaId();
+    if (currentId === 'emp-001') {
+      return this.state;
+    }
+
+    // Para cualquier cuenta real / tenant nuevo (distinto de la demo emp-001):
+    // Devolver colecciones particionadas limpias para garantizar cuenta 0km
+    const tenantPedidos = this.state.pedidos.filter((p) => p.empresa_id === currentId);
+    const pedidoIds = new Set(tenantPedidos.map((p) => p.id));
+    const tenantOperarios = this.state.operarios.filter((o) => o.empresa_id === currentId);
+
+    return {
+      ...this.state,
+      contactos: this.state.contactos.filter((c) => c.empresa_id === currentId),
+      pedidos: tenantPedidos,
+      items: this.state.items.filter((i) => pedidoIds.has(i.pedido_id)),
+      operarios: tenantOperarios,
+      activeOperario: this.state.activeOperario?.empresa_id === currentId
+        ? this.state.activeOperario
+        : (tenantOperarios[0] || null),
+      presupuestos: this.state.presupuestos.filter((pr) => pr.empresa_id === currentId),
+      transacciones: this.state.transacciones.filter((t) => t.empresa_id === currentId),
+      incidencias: this.state.incidencias.filter((i) => i.empresa_id === currentId),
+      materiales: this.state.materiales.filter((m) => m.empresa_id === currentId),
+      proveedores: this.state.proveedores.filter((pr) => (pr as any).empresa_id === currentId),
+      etiquetasQr: (this.state.etiquetasQr || []).filter((eq) => eq.empresa_id === currentId),
+      ticketsPostventa: (this.state.ticketsPostventa || []).filter((tp) => tp.empresa_id === currentId),
+      vehiculos: (this.state.vehiculos || []).filter((v) => v.empresa_id === currentId),
+      jornadasVehiculares: (this.state.jornadasVehiculares || []).filter((j) => j.empresa_id === currentId),
+      gastosVehiculares: (this.state.gastosVehiculares || []).filter((g) => g.empresa_id === currentId),
+      dispositivosAcceso: (this.state.dispositivosAcceso || []).filter((d) => d.empresa_id === currentId),
+      fichadasAcceso: (this.state.fichadasAcceso || []).filter((f) => new Set(tenantOperarios.map((o) => o.id)).has(f.usuarioId)),
+    };
   }
 
   // =========================================================================
@@ -397,10 +432,39 @@ class WerkosStore {
   }
 
   public switchTenant(empresaId: string) {
-    const targetTenant = this.state.tenants.find((t) => t.id === empresaId);
+    let targetTenant = this.state.tenants.find((t) => t.id === empresaId);
     if (!targetTenant) {
-      console.warn(`Tenant ${empresaId} no encontrado`);
-      return;
+      const u = this.state.currentUser;
+      const planNorm: PlanType = 'pro';
+      targetTenant = {
+        id: empresaId,
+        nombre_comercial: u?.empresa_nombre || 'Mi Taller / Empresa',
+        cuit: '30-00000000-0',
+        rubro: 'Cortinas a Medida, Toldos & Confección',
+        plan_tier: 'pro',
+        plan_type: planNorm,
+        active_modules: PRO_MODULES,
+        estado_suscripcion: 'active',
+        dias_trial_restantes: 14,
+        fecha_registro: new Date().toISOString(),
+        fecha_vencimiento_trial: new Date(Date.now() + 14 * 86400000).toISOString(),
+        proximo_cobro: new Date(Date.now() + 14 * 86400000).toISOString(),
+        ciclo_facturacion: 'mensual',
+        metodo_pago_resumen: 'Prueba activa de 14 días',
+        telefono: '',
+        email: u?.email || '',
+        direccion: 'Taller Central',
+        ciudad: 'Buenos Aires',
+        pais: 'Argentina',
+        owner_nombre: u?.nombre || 'Administrador',
+        owner_email: u?.email || '',
+        limite_usuarios: 10,
+        limite_vehiculos: 5,
+        activo: true,
+        total_pedidos_historicos: 0,
+        total_cotizaciones_historicas: 0,
+      };
+      this.state.tenants.unshift(targetTenant);
     }
     this.state.currentEmpresaId = empresaId;
     const planTypeNormalized = (targetTenant.plan_type || (targetTenant.plan_tier === 'factory' ? 'premium' : targetTenant.plan_tier) || 'pro') as PlanType;
@@ -422,9 +486,26 @@ class WerkosStore {
     };
 
     // Auto-sync activeOperario for this tenant
+    // Para una cuenta nueva: solo debe existir el dueño que se acaba de registrar, sin integrantes ajenos
     const tenantOperarios = this.state.operarios.filter((o) => o.empresa_id === empresaId);
-    if (tenantOperarios.length > 0) {
+    if (tenantOperarios.length === 0 && this.state.currentUser) {
+      const defaultOperario: Operario = {
+        id: `op-${this.state.currentUser.id}`,
+        empresa_id: empresaId,
+        nombre: this.state.currentUser.nombre,
+        rol: 'admin',
+        pin_code: '1234',
+        avatar_color: this.state.currentUser.avatar_color || '#3b82f6',
+        activo: true,
+        estado_campo: 'disponible_base',
+        vehiculo_asignado: 'Base Central',
+      };
+      this.state.operarios.push(defaultOperario);
+      this.state.activeOperario = defaultOperario;
+    } else if (tenantOperarios.length > 0) {
       this.state.activeOperario = tenantOperarios[0];
+    } else {
+      this.state.activeOperario = null;
     }
 
     this.notify();
@@ -453,6 +534,7 @@ class WerkosStore {
   }
 
   public async syncWithBackend(empresaId: string) {
+    if (empresaId === 'emp-001') return; // Semillas locales preservadas para la demo
     try {
       const [contactos, presupuestos, pedidos] = await Promise.all([
         apiClient.getContactos(empresaId),
@@ -460,15 +542,18 @@ class WerkosStore {
         apiClient.getPedidos(empresaId),
       ]);
 
-      if (contactos && contactos.length > 0) {
-        this.state.contactos = contactos;
-      }
-      if (presupuestos && presupuestos.length > 0) {
-        this.state.presupuestos = presupuestos;
-      }
-      if (pedidos && pedidos.length > 0) {
-        this.state.pedidos = pedidos;
-      }
+      this.state.contactos = [
+        ...this.state.contactos.filter((c) => c.empresa_id !== empresaId),
+        ...(contactos || []),
+      ];
+      this.state.presupuestos = [
+        ...this.state.presupuestos.filter((pr) => pr.empresa_id !== empresaId),
+        ...(presupuestos || []),
+      ];
+      this.state.pedidos = [
+        ...this.state.pedidos.filter((p) => p.empresa_id !== empresaId),
+        ...(pedidos || []),
+      ];
       this.notify();
     } catch (err) {
       console.warn('Error al sincronizar datos comerciales con el backend:', err);
