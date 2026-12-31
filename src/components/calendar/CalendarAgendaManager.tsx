@@ -240,14 +240,19 @@ export const CalendarAgendaManager: React.FC<CalendarAgendaManagerProps> = ({
     setDatesModalOpen(true);
   };
 
-  // Generate Week Days
+  // Generate Week Days (Monday to Sunday, safe across month boundaries)
   const weekDays = useMemo(() => {
     const days: Date[] = [];
-    const curr = new Date(currentDate);
-    const first = curr.getDate() - curr.getDay() + 1; // Monday start
+    const base = new Date(currentDate);
+    base.setHours(0, 0, 0, 0);
+    const dayOfWeek = base.getDay();
+    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(base);
+    monday.setDate(base.getDate() + diffToMonday);
     for (let i = 0; i < 7; i++) {
-      const d = new Date(curr.setDate(first + i));
-      days.push(new Date(d));
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      days.push(d);
     }
     return days;
   }, [currentDate]);

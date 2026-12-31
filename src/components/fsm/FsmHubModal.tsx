@@ -5,6 +5,7 @@
  */
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   QrCode,
   MapPin,
@@ -70,9 +71,9 @@ export const FsmHubModal: React.FC<FsmHubModalProps> = ({
     updated_at: new Date().toISOString(),
   } as unknown as Pedido);
 
-  return (
+  return createPortal(
     <>
-      <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div className="fixed inset-0 z-[1100] overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
         <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
           {/* Header */}
           <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-6 py-5 text-white flex items-center justify-between border-b border-indigo-800/40">
@@ -266,6 +267,7 @@ export const FsmHubModal: React.FC<FsmHubModalProps> = ({
       {activeModal === 'muestrario' && (
         <CatalogoMuestrarioOfflineModal isOpen={true} onClose={() => setActiveModal(null)} />
       )}
-    </>
+    </>,
+    document.body
   );
 };

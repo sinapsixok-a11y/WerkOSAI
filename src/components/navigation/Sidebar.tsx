@@ -103,9 +103,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: 'Pipeline Comercial Kanban',
           shortLabel: 'Pipeline',
           icon: GitMerge,
-          description: 'Embudo de ventas en 8 etapas (Desde visita hasta colocación)',
+          description: 'Embudo de ventas en 9 etapas (Desde visita hasta colocación)',
           category: 'ventas',
-          badge: '8 Etapas',
+          badge: '9 Etapas',
           badgeColor: 'bg-indigo-100 text-indigo-800',
         },
         {

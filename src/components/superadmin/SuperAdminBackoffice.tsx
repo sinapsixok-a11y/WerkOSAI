@@ -285,7 +285,7 @@ export const SuperAdminBackoffice: React.FC<SuperAdminBackofficeProps> = ({
               <option value="todos">Todos los Planes</option>
               <option value="starter">Plan Starter</option>
               <option value="pro">Plan Pro</option>
-              <option value="factory">Plan Fábrica</option>
+              <option value="factory">Plan Premium / Fábrica</option>
             </select>
           </div>
         </div>

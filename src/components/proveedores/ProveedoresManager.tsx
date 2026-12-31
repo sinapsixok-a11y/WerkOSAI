@@ -453,7 +453,7 @@ export const ProveedoresManager: React.FC<ProveedoresManagerProps> = ({
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-500">Descuento Habitual:</span>
-                        <span className="font-semibold text-emerald-700">{prov.descuento_habitual_pct}%</span>
+                        <span className="font-semibold text-emerald-700">{prov.descuento_habitual_pct ?? 0}%</span>
                       </div>
                       {prov.cbu_alias && (
                         <div className="flex justify-between">
