@@ -31,8 +31,22 @@ import {
   Search,
 } from 'lucide-react';
 import { werkosStore } from '../../services/store';
-import { botService } from '../../services/botService';
+import { apiClient } from '../../services/apiClient';
 import { Pedido, EstadoLogisticoPedido } from '../../types/werkos';
+
+const formatSistemaMando = (value?: string): string => {
+  if (!value) return 'Manual Cadena';
+  const map: Record<string, string> = {
+    manual_cadena_plastica: 'Manual (Cadena Plástica)',
+    manual_cadena_metalica: 'Manual (Cadena Metálica)',
+    motorizado_tecla: 'Motorizado con Tecla',
+    motorizado_rf_control: 'Motorizado Control Remoto RF',
+    motorizado_domotica_zigbee: 'Motorizado Domótica',
+    manual_cordon: 'Manual a Cordón',
+    manual_baston: 'Manual a Bastón',
+  };
+  return map[value] || value.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+};
 
 interface ClientTrackingPortalProps {
   trackingId?: string;
@@ -47,63 +61,77 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialTrackingId || '');
   const [selectedPedido, setSelectedPedido] = useState<Pedido | null>(null);
-  const [simulatedEtaMinutes, setSimulatedEtaMinutes] = useState(18);
-  const [installerCoords, setInstallerCoords] = useState({ lat: -34.5842, lng: -58.4180 });
-  const [isGpsMoving, setIsGpsMoving] = useState(true);
+  const [loadingTracking, setLoadingTracking] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [remoteEmpresa, setRemoteEmpresa] = useState<{ nombre: string; telefono: string } | null>(null);
   const [npsScore, setNpsScore] = useState<number | null>(null);
   const [npsSubmitted, setNpsSubmitted] = useState(false);
   const [npsFeedback, setNpsFeedback] = useState('');
 
-  const allPedidos = werkosStore.getAllPedidos();
+  const allPedidos = werkosStore.getCurrentUser() ? werkosStore.getTenantPedidos() : [];
   const tenant = werkosStore.getCurrentTenant();
+
+  const lookupTracking = async (code: string) => {
+    const query = code.trim();
+    if (!query) return;
+    setLoadingTracking(true);
+    setSearchError(null);
+
+    // 1. Consultar API pública real
+    const apiRes = await apiClient.getPublicTracking(query);
+    if (apiRes.success && apiRes.tracking) {
+      const trk = apiRes.tracking;
+      setRemoteEmpresa({ nombre: trk.empresa_nombre, telefono: trk.empresa_telefono });
+      setSelectedPedido({
+        id: trk.id,
+        numero_orden: trk.numero_orden,
+        empresa_id: '',
+        cliente_id: '',
+        estado_logistico: trk.estado_logistico as EstadoLogisticoPedido,
+        subtotal_materiales: 0,
+        subtotal_instalacion: 0,
+        total: 0,
+        saldo_pendiente: 0,
+        direccion_obra: trk.direccion_obra,
+        creado_by_operario: '',
+        creado_at: trk.creado_at,
+        updated_at: trk.updated_at,
+      } as Pedido);
+      setLoadingTracking(false);
+      return;
+    }
+
+    // 2. Fallback a pedidos del workspace autenticado (ej. vista previa interna desde Pedidos)
+    const qLow = query.toLowerCase();
+    const localFound = allPedidos.find(
+      (p) =>
+        p.tracking_id?.toLowerCase() === qLow ||
+        p.id.toLowerCase() === qLow ||
+        p.numero_orden.toLowerCase().includes(qLow)
+    );
+
+    if (localFound) {
+      setSelectedPedido(localFound);
+      setRemoteEmpresa(null);
+    } else {
+      setSelectedPedido(null);
+      setSearchError(apiRes.error || 'No se encontró una orden con ese código de seguimiento.');
+    }
+    setLoadingTracking(false);
+  };
 
   // Buscar pedido al montar o al cambiar ID
   useEffect(() => {
-    const idToSearch = initialTrackingId || 'TRK-0398-F8X';
-    const found = allPedidos.find(
-      (p) =>
-        p.tracking_id === idToSearch ||
-        p.id === idToSearch ||
-        p.numero_orden.toLowerCase().includes(idToSearch.toLowerCase())
-    ) || allPedidos.find(p => p.estado_logistico === 'listo_deposito' || p.estado_logistico === 'instalado_parcial') || allPedidos[0];
-
-    if (found) {
-      setSelectedPedido(found);
-      setSearchQuery(found.tracking_id || found.numero_orden);
+    if (initialTrackingId) {
+      setSearchQuery(initialTrackingId);
+      lookupTracking(initialTrackingId);
     }
   }, [initialTrackingId]);
-
-  // Simular movimiento GPS en vivo
-  useEffect(() => {
-    if (!isGpsMoving) return;
-    const interval = setInterval(() => {
-      setInstallerCoords((prev) => ({
-        lat: prev.lat + (Math.random() - 0.48) * 0.0003,
-        lng: prev.lng + (Math.random() - 0.48) * 0.0003,
-      }));
-      setSimulatedEtaMinutes((prev) => (prev > 3 ? prev - 1 : 15));
-    }, 4500);
-
-    return () => clearInterval(interval);
-  }, [isGpsMoving]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-
-    const query = searchQuery.trim().toLowerCase();
-    const found = allPedidos.find(
-      (p) =>
-        p.tracking_id?.toLowerCase() === query ||
-        p.id.toLowerCase() === query ||
-        p.numero_orden.toLowerCase().includes(query) ||
-        (p.cliente?.telefono && p.cliente.telefono.includes(query)) ||
-        (p.cliente?.nombre && p.cliente.nombre.toLowerCase().includes(query))
-    );
-
-    if (found) {
-      setSelectedPedido(found);
-    }
+    lookupTracking(searchQuery);
   };
 
   const getStepProgress = (estado: EstadoLogisticoPedido): { currentStep: number; label: string } => {
@@ -130,20 +158,15 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
 
   const pedido = selectedPedido;
   const items = pedido ? werkosStore.getItemsByPedido(pedido.id) : [];
-  const trackingStep = pedido ? getStepProgress(pedido.estado_logistico) : { currentStep: 2, label: '' };
-  const isEnViaje = trackingStep.currentStep === 4 || pedido?.estado_logistico === 'listo_deposito';
-
-  const handleSimulateStage = (newEstado: EstadoLogisticoPedido) => {
-    if (!pedido) return;
-    werkosStore.updatePedidoEstado(pedido.id, newEstado, 'Simulación en Portal de Tracking Público');
-    setSelectedPedido({ ...pedido, estado_logistico: newEstado });
-  };
+  const trackingStep = pedido ? getStepProgress(pedido.estado_logistico) : { currentStep: 1, label: '' };
 
   const handleSendWhatsAppSupport = () => {
     if (!pedido) return;
-    const phone = tenant.telefono ? tenant.telefono.replace(/[^0-9]/g, '') : '5491155001122';
+    const rawPhone = remoteEmpresa?.telefono || tenant.telefono || '';
+    const phone = rawPhone.replace(/[^0-9]/g, '');
+    const companyName = remoteEmpresa?.nombre || tenant.nombre_comercial;
     const text = encodeURIComponent(
-      `Hola ${tenant.nombre_comercial}! Tengo una consulta sobre mi orden *${pedido.numero_orden}* (${pedido.direccion_obra}). Código de seguimiento: ${pedido.tracking_id || 'TRK-001'}`
+      `Hola ${companyName}! Tengo una consulta sobre mi orden *${pedido.numero_orden}* (${pedido.direccion_obra}).`
     );
     window.open(`https://wa.me/${phone}?text=${text}`, '_blank');
   };
@@ -262,51 +285,28 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
             </div>
             <button
               type="submit"
-              className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-xl transition-colors shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer"
+              disabled={loadingTracking}
+              className="w-full sm:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <RefreshCw className="w-4 h-4" />
-              Consultar Estado
+              <RefreshCw className={`w-4 h-4 ${loadingTracking ? 'animate-spin' : ''}`} />
+              {loadingTracking ? 'Consultando...' : 'Consultar Estado'}
             </button>
           </form>
-
-          {/* Quick switcher for demo */}
-          <div className="mt-3 pt-3 border-t border-slate-800/60 flex items-center justify-between flex-wrap gap-2 text-xs text-slate-400">
-            <div className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Demostración rápida de pedidos:</span>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              {allPedidos.slice(0, 4).map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    setSelectedPedido(p);
-                    setSearchQuery(p.tracking_id || p.numero_orden);
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all ${
-                    pedido?.id === p.id
-                      ? 'bg-indigo-600 text-white shadow'
-                      : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {p.numero_orden} ({p.cliente?.nombre?.split(' ')[0] || 'Cliente'})
-                </button>
-              ))}
-            </div>
-          </div>
         </section>
 
         {!pedido ? (
           <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-12 text-center flex flex-col items-center">
             <AlertCircle className="w-12 h-12 text-amber-400 mb-3" />
-            <h3 className="text-lg font-bold text-white">No se encontró información del pedido</h3>
+            <h3 className="text-lg font-bold text-white">
+              {searchError ? 'Orden no encontrada' : 'Ingresá tu código de seguimiento'}
+            </h3>
             <p className="text-sm text-slate-400 max-w-md mt-1">
-              Verifica que el código de seguimiento o número de orden sea el correcto. Comunícate con nuestro taller ante cualquier duda.
+              {searchError || 'Ingresá el número de orden (por ejemplo ORD-2026-0398) recibido por WhatsApp para ver el estado real de tu pedido.'}
             </p>
           </div>
         ) : (
           <>
-            {/* Hero Card with Order Overview & ETA */}
+            {/* Hero Card with Order Overview */}
             <section className="bg-gradient-to-br from-slate-900/90 via-slate-900/60 to-indigo-950/40 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-2xl relative overflow-hidden">
               <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -314,10 +314,12 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
                 <div>
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <span className="px-3 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 font-mono font-bold text-xs border border-indigo-500/30">
-                      TRACKING: {pedido.tracking_id || `TRK-${pedido.numero_orden.replace(/[^0-9]/g, '')}-A8X`}
+                      ORDEN: {pedido.numero_orden}
                     </span>
                     <span className="text-xs text-slate-400">|</span>
-                    <span className="text-xs text-slate-300 font-medium">Orden N° {pedido.numero_orden}</span>
+                    <span className="text-xs text-slate-300 font-medium">
+                      {remoteEmpresa?.nombre || tenant.nombre_comercial}
+                    </span>
                   </div>
 
                   <h2 className="text-2xl sm:text-3xl font-extrabold text-white mt-2 tracking-tight">
@@ -339,58 +341,23 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
                                 day: 'numeric',
                                 month: 'long',
                               })
-                            : 'En los próximos 15 días'}
+                            : 'A confirmar con el taller'}
                         </strong>
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Status Badge & Actions */}
+                {/* Status Badge */}
                 <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
                   <div className="px-4 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700/80 shadow-lg text-right">
                     <span className="text-[11px] text-slate-400 block uppercase font-bold tracking-wider">
-                      Estado de Producción
+                      Estado Actual
                     </span>
                     <span className="text-base font-bold text-emerald-400 flex items-center gap-1.5 justify-end">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                       Paso {trackingStep.currentStep} de 5
                     </span>
-                  </div>
-
-                  {/* Simulator buttons for testing stages */}
-                  <div className="flex items-center gap-1.5 p-1 bg-slate-950/80 border border-slate-800 rounded-lg text-[10px]">
-                    <span className="text-slate-500 px-1 font-semibold">Simular:</span>
-                    <button
-                      onClick={() => handleSimulateStage('relevamiento_pendiente')}
-                      className={`px-1.5 py-0.5 rounded ${trackingStep.currentStep === 1 ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      1
-                    </button>
-                    <button
-                      onClick={() => handleSimulateStage('en_produccion')}
-                      className={`px-1.5 py-0.5 rounded ${trackingStep.currentStep === 2 ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      2
-                    </button>
-                    <button
-                      onClick={() => handleSimulateStage('listo_deposito')}
-                      className={`px-1.5 py-0.5 rounded ${trackingStep.currentStep === 3 ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      3
-                    </button>
-                    <button
-                      onClick={() => handleSimulateStage('instalado_parcial')}
-                      className={`px-1.5 py-0.5 rounded ${trackingStep.currentStep === 4 ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      4
-                    </button>
-                    <button
-                      onClick={() => handleSimulateStage('finalizado')}
-                      className={`px-1.5 py-0.5 rounded ${trackingStep.currentStep === 5 ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      5
-                    </button>
                   </div>
                 </div>
               </div>
@@ -400,14 +367,13 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
             <section className="bg-slate-900/60 backdrop-blur-md border border-slate-800/90 rounded-2xl p-6 shadow-xl">
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-6 flex items-center gap-2">
                 <Compass className="w-4 h-4 text-indigo-400" />
-                Línea de Tiempo y Control de Procesos
+                Línea de Tiempo del Pedido
               </h3>
 
               <div className="grid grid-cols-1 md:grid-cols-5 gap-4 relative">
-                {stepsInfo.map((step, idx) => {
+                {stepsInfo.map((step) => {
                   const isCompleted = trackingStep.currentStep > step.num;
                   const isCurrent = trackingStep.currentStep === step.num;
-                  const isPending = trackingStep.currentStep < step.num;
                   const Icon = step.icon;
 
                   return (
@@ -421,14 +387,13 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
                           : 'bg-slate-950/40 border-slate-800/60 opacity-60'
                       }`}
                     >
-                      {/* Step Header */}
                       <div className="flex items-center justify-between mb-3">
                         <div
                           className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
                             isCompleted
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                               : isCurrent
-                              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/40 animate-pulse'
+                              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/40'
                               : 'bg-slate-800 text-slate-500 border border-slate-700'
                           }`}
                         >
@@ -454,126 +419,6 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
               </div>
             </section>
 
-            {/* Live Installer GPS Tracking Simulation when in transit */}
-            {isEnViaje && (
-              <section className="bg-gradient-to-b from-slate-900/90 to-slate-950 border border-indigo-500/40 rounded-2xl p-6 shadow-2xl relative overflow-hidden">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold mb-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      GPS DE CUADRILLA EN TIEMPO REAL
-                    </div>
-                    <h3 className="text-xl font-extrabold text-white tracking-tight">
-                      El instalador está en camino a tu domicilio
-                    </h3>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <div className="bg-slate-800/80 px-4 py-2 rounded-xl border border-slate-700 text-right">
-                      <span className="text-[10px] text-slate-400 uppercase font-bold block">Horario Estimado (ETA)</span>
-                      <span className="text-lg font-black text-amber-400">
-                        {simulatedEtaMinutes} minutos (~14:35 hs)
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Simulated Interactive Radar Map Canvas */}
-                <div className="relative w-full h-72 sm:h-80 bg-slate-950 rounded-xl border border-slate-800 overflow-hidden shadow-inner flex items-center justify-center">
-                  {/* Grid Lines & Dark Map Pattern */}
-                  <div
-                    className="absolute inset-0 opacity-20"
-                    style={{
-                      backgroundImage:
-                        'radial-gradient(#6366f1 1px, transparent 1px), radial-gradient(#6366f1 1px, #020617 1px)',
-                      backgroundSize: '24px 24px',
-                    }}
-                  />
-
-                  {/* Route trajectory line */}
-                  <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                    <path
-                      d="M 220 220 Q 380 140 520 180 T 700 120"
-                      fill="none"
-                      stroke="#4f46e5"
-                      strokeWidth="4"
-                      strokeDasharray="6 6"
-                      className="animate-pulse opacity-70"
-                    />
-                  </svg>
-
-                  {/* Destination Pin (Client Home) */}
-                  <div className="absolute top-[35%] right-[25%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center z-20">
-                    <div className="w-10 h-10 rounded-full bg-rose-600/90 text-white flex items-center justify-center shadow-xl shadow-rose-600/50 border-2 border-white animate-bounce">
-                      <MapPin className="w-5 h-5" />
-                    </div>
-                    <div className="mt-1 px-2.5 py-1 rounded-md bg-slate-900/90 border border-slate-700 text-[11px] font-bold text-white shadow">
-                      Tu Domicilio: {pedido.direccion_obra.split(',')[0]}
-                    </div>
-                  </div>
-
-                  {/* Moving Installer Van Pin */}
-                  <div className="absolute top-[55%] left-[28%] -translate-x-1/2 -translate-y-1/2 flex flex-col items-center z-20">
-                    <div className="relative">
-                      <div className="w-14 h-14 rounded-full bg-indigo-600/30 animate-ping absolute inset-0" />
-                      <div className="w-12 h-12 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-2xl shadow-indigo-500/50 border-2 border-indigo-300 relative z-10">
-                        <Truck className="w-6 h-6" />
-                      </div>
-                    </div>
-                    <div className="mt-1.5 px-3 py-1 rounded-md bg-indigo-950/95 border border-indigo-500/50 text-[11px] font-bold text-indigo-200 shadow-xl flex items-center gap-1.5">
-                      <Navigation className="w-3 h-3 text-indigo-400 rotate-45" />
-                      Cuadrilla en Ruta • 42 km/h
-                    </div>
-                  </div>
-
-                  {/* Map Overlay Controls */}
-                  <div className="absolute bottom-3 left-3 bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-lg p-2.5 text-xs text-slate-300 flex items-center gap-3 z-20">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Distancia Restante:</span>
-                      <strong className="text-white font-mono">2.4 km</strong>
-                    </div>
-                    <div className="h-6 w-px bg-slate-800" />
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Tránsito Actual:</span>
-                      <strong className="text-emerald-400">Fluido (Verde)</strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Assigned Installer Profile Card */}
-                <div className="mt-4 bg-slate-900/80 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 w-full sm:w-auto">
-                    <div className="w-12 h-12 rounded-full bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300 font-bold text-lg">
-                      {pedido.instalador_nombre ? pedido.instalador_nombre.charAt(0) : 'C'}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-sm font-bold text-white">
-                          {pedido.instalador_nombre || 'Carlos "Carlitos" Méndez'}
-                        </h4>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-medium border border-emerald-500/20">
-                          Instalador Certificado
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        Vehículo: <strong>Fiat Fiorino EVO</strong> • Patente: <strong className="font-mono">AF 823 KL</strong>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <a
-                      href={`tel:${pedido.instalador_telefono || '+5491132119876'}`}
-                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-2 border border-slate-700 transition-colors"
-                    >
-                      <Phone className="w-3.5 h-3.5 text-indigo-400" />
-                      Llamar al Móvil
-                    </a>
-                  </div>
-                </div>
-              </section>
-            )}
-
             {/* Contracted Items Sheet (No internal costs revealed) */}
             <section className="bg-slate-900/60 backdrop-blur-md border border-slate-800/90 rounded-2xl p-6 shadow-xl">
               <div className="flex items-center justify-between mb-4">
@@ -589,7 +434,7 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {items.length === 0 ? (
                   <div className="col-span-full p-4 bg-slate-950/60 rounded-xl text-center text-xs text-slate-400">
-                    Artículos en proceso de detalle técnico.
+                    El detalle de medidas está resguardado por el taller. Consultá por WhatsApp si necesitás copia de tu presupuesto.
                   </div>
                 ) : (
                   items.map((item, index) => (
@@ -603,7 +448,7 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
                             {item.tipo_producto.toUpperCase()}
                           </span>
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-medium">
-                            {item.estado_item?.replace('_', ' ').toUpperCase() || 'LISTO'}
+                            {item.estado_item?.replace(/_/g, ' ').toUpperCase() || 'EN PROCESO'}
                           </span>
                         </div>
                         <h4 className="text-sm font-bold text-white mt-1">{item.ambiente || `Ambiente ${index + 1}`}</h4>
@@ -618,7 +463,7 @@ export const ClientTrackingPortal: React.FC<ClientTrackingPortalProps> = ({
                           </div>
                           <div className="flex justify-between">
                             <span>Sistema:</span>
-                            <span className="text-slate-300">{item.detalle_tecnico.sistema_mando || 'Manual Cadena'}</span>
+                            <span className="text-slate-300">{formatSistemaMando(item.detalle_tecnico.sistema_mando)}</span>
                           </div>
                           <div className="flex justify-between">
                             <span>Caída:</span>

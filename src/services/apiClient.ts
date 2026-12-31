@@ -371,6 +371,63 @@ class WerkosApiClient {
       };
     }
   }
+
+  public async getPublicTracking(code: string): Promise<{
+    success: boolean;
+    tracking?: {
+      id: string;
+      numero_orden: string;
+      estado_logistico: string;
+      direccion_obra: string;
+      updated_at: string;
+      creado_at: string;
+      empresa_nombre: string;
+      empresa_telefono: string;
+    };
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/tracking/${encodeURIComponent(code.trim())}`);
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || `HTTP ${res.status}` };
+      }
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'No se pudo consultar el seguimiento' };
+    }
+  }
+
+  public async createSubscriptionCheckout(
+    payload: {
+      planId: string;
+      billingCycle: 'monthly' | 'annual';
+      email?: string;
+      paymentMethod?: string;
+    },
+    empresaId?: string
+  ): Promise<{
+    success: boolean;
+    mode?: 'mercadopago_redirect' | 'trial_activated';
+    init_point?: string;
+    message?: string;
+    error?: string;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/suscripciones/checkout`, {
+        method: 'POST',
+        headers: this.getHeaders(empresaId),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || `HTTP ${res.status}` };
+      }
+      return data;
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error al iniciar la suscripción' };
+    }
+  }
 }
 
 export const apiClient = new WerkosApiClient();

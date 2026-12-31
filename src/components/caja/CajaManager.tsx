@@ -330,14 +330,14 @@ export const CajaManager: React.FC<CajaManagerProps> = ({
         </div>
 
         {/* Right Column: Ledger Table */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-              <FileCheck className="w-4 h-4 text-emerald-600" />
+              <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Libro Mayor de Cobros ({transacciones.length})</span>
             </h2>
-            <span className="text-[11px] text-slate-400 font-mono">
-              Inalterable • Supabase Ledger
+            <span className="text-[11px] text-slate-400 font-mono shrink-0">
+              Registro de Cobros
             </span>
           </div>
 
@@ -345,11 +345,11 @@ export const CajaManager: React.FC<CajaManagerProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-400 border-b border-slate-100">
                 <tr>
-                  <th className="px-3 py-2">Fecha</th>
-                  <th className="px-3 py-2">Orden</th>
-                  <th className="px-3 py-2">Medio</th>
-                  <th className="px-3 py-2">Destino</th>
-                  <th className="px-3 py-2 text-right">Monto</th>
+                  <th className="px-2 py-2">Fecha</th>
+                  <th className="px-2 py-2">Orden</th>
+                  <th className="px-2 py-2">Medio</th>
+                  <th className="px-2 py-2">Destino</th>
+                  <th className="px-2 py-2 text-right">Monto</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

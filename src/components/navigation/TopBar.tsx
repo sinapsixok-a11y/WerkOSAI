@@ -399,15 +399,17 @@ export const TopBar: React.FC<TopBarProps> = ({
               </span>
             </button>
 
-            {/* Reset Seeds Button */}
-            <button
-              type="button"
-              onClick={onResetData}
-              title="Restablecer datos de muestra"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
+            {/* Reset Seeds Button (only in experimental/demo mode) */}
+            {FEATURE_FLAGS.experimentalModules && (
+              <button
+                type="button"
+                onClick={onResetData}
+                title="Restablecer datos de muestra"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

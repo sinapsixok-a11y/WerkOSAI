@@ -576,6 +576,16 @@ export class DatabaseService implements QueryExecutor {
       }
     }
 
+    if (cleanSql.startsWith('UPDATE EMPRESAS')) {
+      const planSuscripcion = params[0];
+      const empresaId = params[1];
+      const empresa = this.inMemoryTables.empresas.find((e) => e.id === empresaId);
+      if (empresa) {
+        empresa.plan_suscripcion = planSuscripcion;
+      }
+      return { rows: [] };
+    }
+
     if (cleanSql.startsWith('UPDATE USUARIOS')) {
       if (cleanSql.includes('ACTIVO = FALSE')) {
         const userId = params[0];

@@ -29,6 +29,7 @@ import {
 } from '../../types/werkos';
 import { werkosStore } from '../../services/store';
 import { PushSimulatorModal } from './PushSimulatorModal';
+import { FEATURE_FLAGS } from '../../config/featureFlags';
 
 interface NotificationsCenterProps {
   notificaciones: Notificacion[];
@@ -220,22 +221,24 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
           </span>
         </button>
 
-        <button
-          onClick={() => setActiveTab('push_fcm')}
-          className={`pb-3 font-semibold transition-all relative ${
-            activeTab === 'push_fcm'
-              ? 'text-indigo-600 border-b-2 border-indigo-600'
-              : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <span className="flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-emerald-600" />
-            Push FCM (Medidores & Instaladores)
-            <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[9px] font-bold">
-              ACTIVO
+        {FEATURE_FLAGS.experimentalModules && (
+          <button
+            onClick={() => setActiveTab('push_fcm')}
+            className={`pb-3 font-semibold transition-all relative ${
+              activeTab === 'push_fcm'
+                ? 'text-indigo-600 border-b-2 border-indigo-600'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-emerald-600" />
+              Push FCM (Medidores & Instaladores)
+              <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[9px] font-bold">
+                ACTIVO
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab('configuracion')}
@@ -253,7 +256,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
       </div>
 
       {/* TAB 2: PUSH FCM SIMULATOR & DEVICE MANAGER */}
-      {activeTab === 'push_fcm' && (
+      {FEATURE_FLAGS.experimentalModules && activeTab === 'push_fcm' && (
         <PushSimulatorModal />
       )}
 

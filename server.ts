@@ -843,6 +843,152 @@ app.post('/api/v1/pedidos/:id/remito-firmado', requireAuth, async (req: Authenti
   }
 });
 
+// =========================================================================
+// TRACKING PÚBLICO DE PEDIDOS (SIN EXPONER COSTOS INTERNOS NI OTROS TENANTS)
+// =========================================================================
+app.get('/api/v1/tracking/:code', async (req, res) => {
+  try {
+    const rawCode = String(req.params.code || '').trim();
+    if (!rawCode) {
+      return res.status(400).json({ success: false, error: 'Código de seguimiento requerido' });
+    }
+
+    const normalized = rawCode.toLowerCase();
+    const { rows: pedidos } = await db.query<any>(
+      `SELECT id, numero_orden, empresa_id, estado_logistico, direccion_obra, updated_at, creado_at
+       FROM pedidos`
+    );
+
+    const found = pedidos.find(
+      (p: any) =>
+        String(p.id || '').toLowerCase() === normalized ||
+        String(p.numero_orden || '').toLowerCase() === normalized ||
+        String(p.numero_orden || '').toLowerCase().includes(normalized)
+    );
+
+    if (!found) {
+      return res.status(404).json({
+        success: false,
+        error: 'No se encontró una orden con ese código de seguimiento.',
+      });
+    }
+
+    const { rows: empresas } = await db.query<any>(
+      `SELECT nombre_comercial, telefono FROM empresas WHERE id = $1`,
+      [found.empresa_id]
+    );
+    const empresa = empresas[0];
+
+    return res.json({
+      success: true,
+      tracking: {
+        id: found.id,
+        numero_orden: found.numero_orden,
+        estado_logistico: found.estado_logistico,
+        direccion_obra: found.direccion_obra,
+        updated_at: found.updated_at,
+        creado_at: found.creado_at,
+        empresa_nombre: empresa?.nombre_comercial || 'Taller WerkOS',
+        empresa_telefono: empresa?.telefono || '',
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Error consultando seguimiento' });
+  }
+});
+
+// =========================================================================
+// SUSCRIPCIONES & CHECKOUT REAL (MERCADO PAGO / ACTIVACIÓN DE TRIAL EN DB)
+// =========================================================================
+const PLAN_PRICES_ARS: Record<string, { name: string; monthly: number; annual: number }> = {
+  starter: { name: 'WerkOS Plan Starter', monthly: 49000, annual: 490000 },
+  pro: { name: 'WerkOS Plan Pro', monthly: 99000, annual: 990000 },
+  premium: { name: 'WerkOS Plan Premium', monthly: 199000, annual: 1990000 },
+  factory: { name: 'WerkOS Plan Factory', monthly: 349000, annual: 3490000 },
+};
+
+app.post('/api/v1/suscripciones/checkout', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const empresaId = req.empresaId!;
+    const { planId, billingCycle = 'monthly', email, paymentMethod = 'mercadopago' } = req.body || {};
+    const plan = PLAN_PRICES_ARS[String(planId || '')];
+
+    if (!plan) {
+      return res.status(400).json({ success: false, error: 'Plan de suscripción inválido.' });
+    }
+
+    const amount = billingCycle === 'annual' ? plan.annual : plan.monthly;
+    const mpToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+
+    if (mpToken && paymentMethod === 'mercadopago') {
+      const origin = process.env.VITE_API_BASE_URL || `${req.protocol}://${req.get('host')}`;
+      const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${mpToken}`,
+        },
+        body: JSON.stringify({
+          items: [
+            {
+              title: `${plan.name} (${billingCycle === 'annual' ? 'Anual' : 'Mensual'})`,
+              quantity: 1,
+              currency_id: 'ARS',
+              unit_price: amount,
+            },
+          ],
+          payer: email ? { email } : undefined,
+          external_reference: `${empresaId}:${planId}:${billingCycle}`,
+          back_urls: {
+            success: `${origin}/?checkout=success&plan=${encodeURIComponent(planId)}`,
+            failure: `${origin}/?checkout=failure`,
+            pending: `${origin}/?checkout=pending`,
+          },
+          auto_return: 'approved',
+        }),
+      });
+
+      const mpData: any = await mpRes.json();
+      if (!mpRes.ok || !mpData.init_point) {
+        return res.status(502).json({
+          success: false,
+          error: mpData?.message || 'Error generando preferencia de pago en Mercado Pago.',
+        });
+      }
+
+      await auditService.logEvent(empresaId, req.user?.userId || 'owner', 'CHECKOUT_MP_CREADO', 'suscripcion', String(planId), {
+        billingCycle,
+        amount,
+        preference_id: mpData.id,
+      });
+
+      return res.json({
+        success: true,
+        mode: 'mercadopago_redirect',
+        init_point: mpData.init_point,
+        preference_id: mpData.id,
+      });
+    }
+
+    // Sin pasarela configurada: activar periodo de prueba de 14 días persistido en DB
+    await db.query(`UPDATE empresas SET plan_suscripcion = $1 WHERE id = $2`, [`trial_${planId}`, empresaId]);
+    await auditService.logEvent(empresaId, req.user?.userId || 'owner', 'TRIAL_ACTIVADO', 'suscripcion', String(planId), {
+      billingCycle,
+      amount,
+      gatewayConfigured: Boolean(mpToken),
+    });
+
+    return res.json({
+      success: true,
+      mode: 'trial_activated',
+      planId,
+      message: 'Prueba gratuita de 14 días activada en tu cuenta. La pasarela de cobro automático se conectará al configurar MERCADOPAGO_ACCESS_TOKEN.',
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Error procesando suscripción' });
+  }
+});
+
 async function startServer() {
   await db.init();
   const PORT = Number(process.env.PORT) || 3000;

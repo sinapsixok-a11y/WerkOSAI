@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { PlanTierId } from '../../types/werkos';
 import { werkosStore } from '../../services/store';
+import { apiClient } from '../../services/apiClient';
 
 interface SubscriptionCheckoutModalProps {
   isOpen: boolean;
@@ -31,9 +32,9 @@ interface SubscriptionCheckoutModalProps {
 }
 
 const PLAN_DATA: Record<PlanTierId, { name: string; usd: number; ars: number; subtitle: string }> = {
-  starter: { name: 'Plan Starter', usd: 49, ars: 49000, subtitle: 'Medición Láser & Taller' },
-  pro: { name: 'Plan Pro', usd: 99, ars: 99000, subtitle: 'Cerebro Logístico & Flotas GPS' },
-  premium: { name: 'Plan Premium', usd: 199, ars: 199000, subtitle: 'Máquina de Ventas 24/7 & WhatsApp Bot' },
+  starter: { name: 'Plan Starter', usd: 49, ars: 49000, subtitle: 'Cotizador, Pedidos & Taller' },
+  pro: { name: 'Plan Pro', usd: 99, ars: 99000, subtitle: 'Pipeline, Stock, Nesting & Caja' },
+  premium: { name: 'Plan Premium', usd: 199, ars: 199000, subtitle: 'Multi-Sucursal & Tracking Completo' },
   factory: { name: 'Plan Factory Enterprise', usd: 349, ars: 349000, subtitle: 'Multi-Planta & Distribución Mayorista' },
 };
 
@@ -46,7 +47,7 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
   const [selectedPlan, setSelectedPlan] = useState<PlanTierId>(initialPlanId);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
   const [currency, setCurrency] = useState<'ARS' | 'USD'>('ARS');
-  const [paymentMethod, setPaymentMethod] = useState<'google_pay' | 'card' | 'mercadopago'>('google_pay');
+  const [paymentMethod, setPaymentMethod] = useState<'google_pay' | 'card' | 'mercadopago'>('mercadopago');
 
   // Form states
   const [empresaNombre, setEmpresaNombre] = useState('');
@@ -55,30 +56,58 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
   const [telefono, setTelefono] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [checkoutMessage, setCheckoutMessage] = useState<string>('');
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const currentPlanInfo = PLAN_DATA[selectedPlan];
   const monthlyPrice = currency === 'ARS' ? currentPlanInfo.ars : currentPlanInfo.usd;
-  const multiplier = billingCycle === 'annual' ? 10 : 1; // 10 months price for 12 months (2 months free)
   const totalPrice = billingCycle === 'annual' ? monthlyPrice * 10 : monthlyPrice;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setCheckoutError(null);
 
-    setTimeout(() => {
+    try {
+      const res = await apiClient.createSubscriptionCheckout(
+        {
+          planId: selectedPlan,
+          billingCycle,
+          email: email.trim() || undefined,
+          paymentMethod,
+        },
+        werkosStore.getCurrentEmpresaId()
+      );
+
+      if (!res.success) {
+        setIsLoading(false);
+        setCheckoutError(res.error || 'No se pudo procesar la suscripción. Verificá tu sesión e intentá nuevamente.');
+        return;
+      }
+
+      if (res.mode === 'mercadopago_redirect' && res.init_point) {
+        window.location.href = res.init_point;
+        return;
+      }
+
+      werkosStore.upgradeSubscriptionPlan(selectedPlan);
+      setCheckoutMessage(
+        res.message || `Tu cuenta quedó activa en el ${currentPlanInfo.name}.`
+      );
       setIsLoading(false);
       setIsSuccess(true);
-      // Upgrade store tenant plan
-      werkosStore.upgradeSubscriptionPlan(selectedPlan);
 
       setTimeout(() => {
         onSuccessSubscription(selectedPlan);
         onClose();
         setIsSuccess(false);
       }, 1500);
-    }, 1200);
+    } catch (err: any) {
+      setIsLoading(false);
+      setCheckoutError(err.message || 'Error de conexión al procesar la suscripción.');
+    }
   };
 
   return (
@@ -106,14 +135,19 @@ export const SubscriptionCheckoutModal: React.FC<SubscriptionCheckoutModalProps>
 
         {/* Form Body */}
         <div className="p-6 overflow-y-auto space-y-6">
+          {checkoutError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {checkoutError}
+            </div>
+          )}
           {isSuccess ? (
             <div className="py-12 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto animate-bounce">
+              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-10 h-10" />
               </div>
-              <h4 className="text-2xl font-black text-slate-900">¡Suscripción Activada con Éxito!</h4>
+              <h4 className="text-2xl font-black text-slate-900">¡Suscripción Activada!</h4>
               <p className="text-sm text-slate-600 max-w-md mx-auto">
-                Tu cuenta ha sido dada de alta en el <strong>{currentPlanInfo.name}</strong>. Redirigiendo a tu panel de control de cortinería...
+                {checkoutMessage || `Tu cuenta quedó activa en el ${currentPlanInfo.name}.`}
               </p>
             </div>
           ) : (

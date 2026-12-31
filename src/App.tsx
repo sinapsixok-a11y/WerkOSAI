@@ -30,6 +30,7 @@ import { InviteAcceptPage } from './components/InviteAcceptPage';
 import { CustomerLookupModal } from './components/lookup/CustomerLookupModal';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { Operario, PlanTierId } from './types/werkos';
+import { FEATURE_FLAGS } from './config/featureFlags';
 
 // Lazy loaded heavy secondary modules for optimal bundle size and LCP performance
 const SchemaStudio = lazy(() => import('./components/sql/SchemaStudio').then((m) => ({ default: m.SchemaStudio })));
@@ -213,12 +214,14 @@ export default function App() {
     setActiveTab('campo');
   };
 
-  // WerkOS v1.8 - Granular Multi-Role Redirection:
-  // Si el usuario solo tiene rol 'instalador', redirigir automáticamente al modo simplificado 'Mi Ruta y Obras de Hoy'
+  // WerkOS - Granular Multi-Role Redirection:
   const isStrictlyInstaller = werkosStore.isCurrentStrictlyInstaller();
   useEffect(() => {
-    if (isStrictlyInstaller && activeTab !== 'campo') {
-      setActiveTab('campo');
+    if (isStrictlyInstaller) {
+      const targetTab: ActiveTab = FEATURE_FLAGS.experimentalModules ? 'campo' : 'pedidos';
+      if (activeTab !== targetTab && activeTab !== 'calendario') {
+        setActiveTab(targetTab);
+      }
     }
   }, [isStrictlyInstaller, activeTab]);
 
@@ -337,7 +340,7 @@ export default function App() {
     return (
       <ClientTrackingPortal
         trackingId={publicTrackingId}
-        onClose={() => setAppMode('app')}
+        onClose={() => setAppMode(storeState.currentUser ? 'app' : 'landing')}
       />
     );
   }
@@ -402,9 +405,7 @@ export default function App() {
       <Suspense fallback={<ViewLoadingFallback />}>
         <SuperAdminBackoffice
           onExitSuperAdmin={() => {
-            apiClient.clearToken();
-            werkosStore.logout();
-            setAppMode('landing');
+            setAppMode('app');
           }}
         />
 
