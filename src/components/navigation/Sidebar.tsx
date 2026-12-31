@@ -31,6 +31,7 @@ import {
 import { ActiveTab } from './TopBar';
 import { SidebarItem, SidebarItemProps } from './SidebarItem';
 import { werkosStore } from '../../services/store';
+import { FEATURE_FLAGS, EXPERIMENTAL_TABS } from '../../config/featureFlags';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -271,6 +272,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ];
 
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: FEATURE_FLAGS.experimentalModules
+        ? group.items
+        : group.items.filter((item) => !EXPERIMENTAL_TABS.has(item.id)),
+    }))
+    .filter((group) => group.items.length > 0);
+
   const handleSelectTab = (tab: ActiveTab) => {
     setActiveTab(tab);
     if (isMobileOpen) {
@@ -330,7 +340,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Navigation Scrollable Area */}
       <div className="flex-1 overflow-y-auto p-2 space-y-4 scrollbar-none">
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.id} className="space-y-1">
             {!isCollapsed && (
               <div className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">

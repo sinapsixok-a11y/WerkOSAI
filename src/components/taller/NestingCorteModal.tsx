@@ -43,8 +43,6 @@ export const NestingCorteModal: React.FC<NestingCorteModalProps> = ({
   const [longitudBarraTuboMm, setLongitudBarraTuboMm] = useState<number>(6000); // 6 metros estándar
   const [espesorHojaSierraMm, setEspesorHojaSierraMm] = useState<number>(4); // Espesor de corte de disco
 
-  if (!isOpen) return null;
-
   // Filter items for production
   const activeItems = useMemo(() => {
     let list = items;
@@ -224,6 +222,8 @@ export const NestingCorteModal: React.FC<NestingCorteModalProps> = ({
       eficienciaTela: 100 - mermaPct,
     };
   }, [activeItems, pedidos, anchoRolloMm]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-150">

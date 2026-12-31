@@ -27,6 +27,7 @@ import {
 import { Operario } from '../../types/werkos';
 import { werkosStore } from '../../services/store';
 import { FsmHubModal } from '../fsm/FsmHubModal';
+import { FEATURE_FLAGS } from '../../config/featureFlags';
 
 export type ActiveTab =
   | 'dashboard'
@@ -109,10 +110,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-2xs">
-      <div className="w-full px-3 sm:px-6">
-        <div className="flex items-center justify-between h-14 gap-2 sm:gap-4">
+      <div className="w-full px-3 sm:px-4 lg:px-6 overflow-x-clip">
+        <div className="flex items-center justify-between h-14 gap-2 lg:gap-3 min-w-0">
           {/* Sidebar Toggle & Brand Info */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             {/* Mobile Hamburger Button */}
             <button
               type="button"
@@ -137,46 +138,46 @@ export const TopBar: React.FC<TopBarProps> = ({
               )}
             </button>
 
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-base shadow-xs shadow-indigo-600/30">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white font-black text-base shadow-xs shadow-indigo-600/30 shrink-0">
               W
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-black tracking-tight text-slate-900 leading-tight">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h1 className="text-base font-black tracking-tight text-slate-900 leading-tight shrink-0">
                   WerkOS
                 </h1>
                 {/* Dynamic Tenant Name & Plan Badge */}
                 <button
                   type="button"
                   onClick={onOpenMiPlan}
-                  className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-colors cursor-pointer"
+                  className="hidden lg:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-colors cursor-pointer max-w-[190px]"
                   title="Gestionar 'Mi Plan' y Suscripción"
                 >
-                  <span>{werkosStore.getCurrentTenant()?.nombre_comercial || 'La Casa de las Cortinas'}</span>
-                  <span className="bg-indigo-600 text-white px-1 rounded text-[9px]">
+                  <span className="truncate">{werkosStore.getCurrentTenant()?.nombre_comercial || 'La Casa de las Cortinas'}</span>
+                  <span className="bg-indigo-600 text-white px-1 rounded text-[9px] shrink-0">
                     {werkosStore.getCurrentTenant()?.plan_tier.toUpperCase()}
                   </span>
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400 font-medium hidden sm:block">
+              <p className="text-[10px] text-slate-400 font-medium hidden 2xl:block">
                 SaaS Multitenant para Cortinerías & Toldos
               </p>
             </div>
           </div>
 
           {/* Quick Universal Search / Spotlight Search */}
-          <div className="hidden lg:flex items-center flex-1 max-w-sm mx-4">
+          <div className="hidden lg:flex items-center flex-1 min-w-0 max-w-xs xl:max-w-sm mx-2">
             <button
               type="button"
               onClick={() => onOpenSpotlightSearch?.()}
-              className="relative h-9 w-full flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/90 hover:bg-white hover:border-indigo-300 pl-3 pr-2 text-xs text-slate-500 transition-all shadow-2xs cursor-pointer group"
-              title="Buscador Universal de Salud Mental (⌘K / Ctrl+K)"
+              className="relative h-9 w-full flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/90 hover:bg-white hover:border-indigo-300 pl-3 pr-2 text-xs text-slate-500 transition-all shadow-2xs cursor-pointer group min-w-0"
+              title="Buscador Universal (⌘K / Ctrl+K)"
             >
-              <div className="flex items-center gap-2 truncate">
-                <Search className="h-4 w-4 text-slate-400 group-hover:text-indigo-600 transition-colors" />
-                <span className="truncate">Buscar orden, cliente, tela o dirección...</span>
+              <div className="flex items-center gap-2 truncate min-w-0">
+                <Search className="h-4 w-4 text-slate-400 group-hover:text-indigo-600 transition-colors shrink-0" />
+                <span className="truncate">Buscar orden, cliente...</span>
               </div>
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 bg-white border border-slate-200 rounded shadow-2xs">
+              <kbd className="hidden xl:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 bg-white border border-slate-200 rounded shadow-2xs shrink-0">
                 ⌘K
               </kbd>
             </button>
@@ -242,22 +243,24 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('campo');
-                      setIsQuickActionsOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors cursor-pointer"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                      <Ruler className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold">Medir con Láser / AI</div>
-                      <div className="text-[10px] text-slate-400">Relevamiento uniendo puntos</div>
-                    </div>
-                  </button>
+                  {FEATURE_FLAGS.experimentalModules && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('campo');
+                        setIsQuickActionsOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors cursor-pointer"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                        <Ruler className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-bold">Medir con Láser / AI</div>
+                        <div className="text-[10px] text-slate-400">Relevamiento uniendo puntos</div>
+                      </div>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -293,56 +296,62 @@ export const TopBar: React.FC<TopBarProps> = ({
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsFsmHubOpen(true);
-                      setIsQuickActionsOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-semibold text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900 transition-colors cursor-pointer border-t border-slate-100 mt-1 pt-2"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                      <Sparkles className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold">Centro FSM • Campo</div>
-                      <div className="text-[10px] text-emerald-700 font-medium">QR Producto, Geocercas & NPS</div>
-                    </div>
-                  </button>
+                  {FEATURE_FLAGS.experimentalModules && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsFsmHubOpen(true);
+                        setIsQuickActionsOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-semibold text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900 transition-colors cursor-pointer border-t border-slate-100 mt-1 pt-2"
+                    >
+                      <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-bold">Centro FSM • Campo</div>
+                        <div className="text-[10px] text-emerald-700 font-medium">QR Producto, Geocercas & NPS</div>
+                      </div>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
             {/* FSM Hub Quick Button */}
-            <button
-              type="button"
-              onClick={() => setIsFsmHubOpen(true)}
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
-              title="Centro FSM • Trabajo de Campo (Auvo / Orderry)"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-              <span>FSM Suite</span>
-            </button>
+            {FEATURE_FLAGS.experimentalModules && (
+              <button
+                type="button"
+                onClick={() => setIsFsmHubOpen(true)}
+                className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                title="Centro FSM • Trabajo de Campo (Auvo / Orderry)"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                <span>FSM Suite</span>
+              </button>
+            )}
 
             {/* Google Workspace & Firebase Hub Button */}
-            <button
-              type="button"
-              onClick={() => setActiveTab('workspace')}
-              className={`relative p-2 rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'workspace'
-                  ? 'bg-blue-50 border-blue-200 text-blue-700 font-bold'
-                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-              }`}
-              title="Google Workspace & Firebase Cloud Hub"
-            >
-              <div className="flex -space-x-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block"></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block"></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
-              </div>
-              <span className="hidden xl:inline text-xs font-semibold">Google Suite</span>
-            </button>
+            {FEATURE_FLAGS.experimentalModules && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('workspace')}
+                className={`relative p-2 rounded-xl border transition-colors cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === 'workspace'
+                    ? 'bg-blue-50 border-blue-200 text-blue-700 font-bold'
+                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+                title="Google Workspace & Firebase Cloud Hub"
+              >
+                <div className="flex -space-x-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 inline-block"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 inline-block"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+                </div>
+                <span className="hidden 2xl:inline text-xs font-semibold">Google Suite</span>
+              </button>
+            )}
 
             {/* Quick Notifications Button */}
             <button
